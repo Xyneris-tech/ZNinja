@@ -1,4 +1,4 @@
-const fs = require('fs');
+﻿const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
 
@@ -42,29 +42,34 @@ function encryptKeys(keys, shouldEncrypt) {
 }
 
 // --- API Key & Provider Config ---
+function parseProviderKeys(data) {
+    const isEncrypted = Boolean(data.isEncrypted);
+    const rawProviderKeys = data.providerKeys || {};
+    const legacyKeys = Array.isArray(data.apiKeys) ? data.apiKeys : (data.apiKey ? [data.apiKey] : []);
+    const geminiRaw = Array.isArray(rawProviderKeys.gemini) && rawProviderKeys.gemini.length > 0 ? rawProviderKeys.gemini : legacyKeys;
+
+    let needsRepair = false;
+    const providerKeys = {};
+    for (const p of VALID_PROVIDERS) {
+        const raw = p === 'gemini' ? geminiRaw : (rawProviderKeys[p] || []);
+        const res = decryptKeys(raw, isEncrypted);
+        if (res.hadPlaintext) needsRepair = true;
+        providerKeys[p] = res.keys;
+    }
+
+    if (providerKeys.gemini.length === 0 && process.env.VITE_GEMINI) {
+        providerKeys.gemini = [process.env.VITE_GEMINI];
+    }
+
+    return { providerKeys, isEncrypted, needsRepair };
+}
+
 function getProviderConfig() {
     try {
         const data = readConfigFile();
         const provider = VALID_PROVIDERS.includes(data.provider) ? data.provider : 'gemini';
         const fallbackProvider = VALID_FALLBACKS.includes(data.fallbackProvider) ? data.fallbackProvider : 'auto';
-        const isEncrypted = Boolean(data.isEncrypted);
-
-        const rawProviderKeys = data.providerKeys || {};
-        const legacyKeys = Array.isArray(data.apiKeys) ? data.apiKeys : (data.apiKey ? [data.apiKey] : []);
-        const geminiRaw = Array.isArray(rawProviderKeys.gemini) && rawProviderKeys.gemini.length > 0 ? rawProviderKeys.gemini : legacyKeys;
-
-        let needsRepair = false;
-        const providerKeys = {};
-        for (const p of VALID_PROVIDERS) {
-            const raw = p === 'gemini' ? geminiRaw : (rawProviderKeys[p] || []);
-            const res = decryptKeys(raw, isEncrypted);
-            if (res.hadPlaintext) needsRepair = true;
-            providerKeys[p] = res.keys;
-        }
-
-        if (providerKeys.gemini.length === 0 && process.env.VITE_GEMINI) {
-            providerKeys.gemini = [process.env.VITE_GEMINI];
-        }
+        const { providerKeys, isEncrypted, needsRepair } = parseProviderKeys(data);
 
         if (needsRepair && data.isEncrypted) {
             data.isEncrypted = false;
@@ -81,11 +86,6 @@ function getProviderConfig() {
             isEncrypted: false
         };
     }
-}
-
-function getKeysForProvider(provider) {
-    const cfg = getProviderConfig();
-    return cfg.providerKeys[provider] || [];
 }
 
 function getApiKeys() {
@@ -109,7 +109,7 @@ function saveProviderConfig({ provider = 'gemini', fallbackProvider = 'auto', ke
             : 'auto';
         const shouldEncrypt = Boolean(encrypted);
 
-        const existingDecrypted = getProviderConfig().providerKeys;
+        const existingDecrypted = parseProviderKeys(current).providerKeys;
         const nextDecrypted = { ...existingDecrypted };
         if (allProviderKeys && typeof allProviderKeys === 'object') {
             for (const p of VALID_PROVIDERS) {
@@ -183,8 +183,8 @@ function clearApiKey() {
 
 function getAvailableModels() {
     try {
-        if (fs.existsSync(configPath)) {
-            const data = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        const data = readConfigFile();
+        if (Object.keys(data).length > 0) {
             return {
                 models: data.availableModels || null,
                 apiErrorType: data.apiErrorType || null
@@ -198,13 +198,10 @@ function getAvailableModels() {
 
 function saveAvailableModels(models, apiErrorType = null) {
     try {
-        let current = {};
-        if (fs.existsSync(configPath)) {
-            current = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        }
+        const current = readConfigFile();
         current.availableModels = models;
         current.apiErrorType = apiErrorType;
-        fs.writeFileSync(configPath, JSON.stringify(current, null, 2));
+        writeConfigFile(current);
         return true;
     } catch (e) {
         console.error("Error saving available models:", e);
@@ -214,10 +211,8 @@ function saveAvailableModels(models, apiErrorType = null) {
 
 function getSystemInstruction() {
     try {
-        if (fs.existsSync(configPath)) {
-            const data = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-            if (data.systemInstruction) return data.systemInstruction;
-        }
+        const data = readConfigFile();
+        if (data.systemInstruction) return data.systemInstruction;
     } catch (e) {
         console.error("Error reading config for role:", e);
     }
@@ -283,7 +278,6 @@ module.exports = {
     clearApiKey,
     getProviderConfig,
     saveProviderConfig,
-    getKeysForProvider,
     getAvailableModels,
     saveAvailableModels,
     getSystemInstruction,
@@ -292,3 +286,4 @@ module.exports = {
     upsertSession,
     deleteSession
 };
+

@@ -1,7 +1,6 @@
-import React from "react";
+﻿import React from "react";
 import { createPortal } from "react-dom";
-
-const cn = (...classes) => classes.filter(Boolean).join(" ");
+import { cn } from "../../utils/chatUtils";
 
 export const Tooltip = ({
   content,
@@ -135,3 +134,4 @@ export const Tooltip = ({
 };
 
 export default Tooltip;
+

@@ -1,4 +1,4 @@
-@tailwind base;
+﻿@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
@@ -13,9 +13,6 @@ body {
 /* Custom scrollbar for chat */
 ::-webkit-scrollbar {
   width: 5px;
-}
-
-::-webkit-scrollbar {
   height: 5px;
 }
 
@@ -36,12 +33,27 @@ body {
   cursor: default !important;
 }
 
+*:focus-visible {
+  outline-offset: 0 !important;
+  --ring-offset: 0 !important;
+}
 
+textarea::-webkit-scrollbar {
+  width: 6px;
+}
 
+textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
 
+textarea::-webkit-scrollbar-thumb {
+  background-color: #444444;
+  border-radius: 3px;
+}
 
-
-
+textarea::-webkit-scrollbar-thumb:hover {
+  background-color: #555555;
+}
 
 .no-drag {
   -webkit-app-region: no-drag;
@@ -52,42 +64,37 @@ body {
   100% { transform: translateX(300%); }
 }
 
-@keyframes pulse-soft {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .animate-loading {
   animation: loading 2s infinite ease-in-out;
 }
 
-.animate-pulse-soft {
-  animation: pulse-soft 3s infinite ease-in-out;
-}
-
-.glow-blue {
-  box-shadow: 0 0 15px rgba(59, 130, 246, 0.4);
-}
-
-.glow-emerald {
-  box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
-}
-
-.glow-amber {
-  box-shadow: 0 0 15px rgba(245, 158, 11, 0.4);
+.animate-scale-in {
+  animation: scaleIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-origin: bottom right;
 }
 
 .glass-morphism {
   background: rgba(15, 15, 15, 0.7);
   backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 
-    0 4px 6px -1px rgba(0, 0, 0, 0.1), 
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
     0 2px 4px -1px rgba(0, 0, 0, 0.06),
     inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
 }
@@ -100,12 +107,3 @@ body {
 .animate-slide-down-pill {
   animation: slide-down-pill 0.6s cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
-
-@keyframes progress-shimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
-}
-
-.animate-progress-shimmer {
-  animation: progress-shimmer 2s infinite linear;
-}

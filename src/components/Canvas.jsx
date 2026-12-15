@@ -1,17 +1,8 @@
-import React, { useState, useEffect, useMemo, useContext, useRef } from 'react';
+﻿import React, { useState, useEffect, useMemo, useContext, useRef } from 'react';
 import { XIcon, ClipboardIcon, CheckIcon, DownloadIcon, CodeIcon, PlayIcon, MaximizeIcon, MinimizeIcon, TerminalIcon, ReportIcon, ClearIcon, LoaderCircle } from './Icons';
 import { CanvasContext } from './CanvasContext';
 
-const SyntaxHighlighter = React.lazy(() =>
-    import('./SyntaxHighlighterWrapper').then(module => ({
-        default: (props) => (
-            <module.SyntaxHighlighter
-                style={module.vscDarkPlus}
-                {...props}
-            />
-        )
-    }))
-);
+import SyntaxHighlighter from './LazySyntaxHighlighter';
 
 const normalizeOutput = (str) => {
     if (!str) return '';
@@ -412,9 +403,7 @@ ${formattedLogs}
 \`\`\``;
 
         setInputValue(prompt);
-        setTimeout(() => {
-            handleSend(null, prompt);
-        }, 100);
+        handleSend(null, prompt);
     };
 
     const lineCount = artifact.code.split('\n').length;
@@ -612,7 +601,7 @@ ${formattedLogs}
                                     <div className="flex flex-col gap-0.5">
                                         <span className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider">Speed</span>
                                         <span className="text-xs font-semibold font-mono text-white/95">
-                                            {executionStats.timeMs > 0 ? `${executionStats.timeMs}ms` : '—'}
+                                            {executionStats.timeMs > 0 ? `${executionStats.timeMs}ms` : 'â€”'}
                                         </span>
                                     </div>
                                     <div className="flex flex-col gap-0.5">
@@ -697,3 +686,4 @@ ${formattedLogs}
 };
 
 export default Canvas;
+

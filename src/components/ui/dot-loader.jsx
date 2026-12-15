@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef } from "react";
-
-const cn = (...classes) => classes.filter(Boolean).join(" ");
+﻿import { useCallback, useEffect, useRef } from "react";
+import { cn } from "../../utils/chatUtils";
 
 export const DotLoader = ({
     frames,
@@ -70,3 +69,4 @@ export const DotLoader = ({
         </div>
     );
 };
+

@@ -1,3 +1,4 @@
+﻿const { createGhostTypingController } = require('../ghostTypingLoop.cjs');
 const { systemPreferences } = require('electron');
 const koffi = require('koffi');
 
@@ -58,65 +59,28 @@ function vKeyToChar(keyCode, shift) {
     return shift ? entry[1] : entry[0];
 }
 
-function getAsyncKeyState(keyCode) {
-    if (!CGEventSourceKeyState) return 0;
-    return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, keyCode) ? 0x8000 : 0;
-}
-
-let ghostTypingInterval = null;
-
-function startGhostTyping(onKey) {
-    if (ghostTypingInterval) return true;
-    if (!CGEventSourceKeyState) {
-        console.warn('macOS Ghost Typing unavailable: CoreGraphics not loaded.');
-        return false;
-    }
-
-    const trusted = systemPreferences.isTrustedAccessibilityClient(true);
-    if (!trusted) {
-        console.warn('macOS Accessibility permission not granted yet; prompted user.');
-    }
-
-    const keyStates = new Map();
-    const keyCounters = new Map();
-
-    ghostTypingInterval = setInterval(() => {
-        const shift = Boolean(
-            CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, kVK_Shift) ||
-            CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, kVK_RightShift)
-        );
-
-        for (const keyCode of MONITORED_KEYS) {
-            const isPressed = Boolean(CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, keyCode));
-            if (isPressed) {
-                if (!keyStates.get(keyCode)) {
-                    keyStates.set(keyCode, true);
-                    keyCounters.set(keyCode, 0);
-                    onKey({ vKey: keyCode, text: vKeyToChar(keyCode, shift) });
-                } else {
-                    const count = (keyCounters.get(keyCode) || 0) + 1;
-                    keyCounters.set(keyCode, count);
-                    if (count > 15 && (count - 15) % 2 === 0) {
-                        onKey({ vKey: keyCode, text: vKeyToChar(keyCode, shift) });
-                    }
-                }
-            } else {
-                keyStates.set(keyCode, false);
-                keyCounters.set(keyCode, 0);
-            }
+const ghostController = createGhostTypingController({
+    keys: MONITORED_KEYS,
+    onStart: () => {
+        if (!CGEventSourceKeyState) {
+            console.warn('macOS Ghost Typing unavailable: CoreGraphics not loaded.');
+            return false;
         }
-    }, 30);
+        if (!systemPreferences.isTrustedAccessibilityClient(true)) {
+            console.warn('macOS Accessibility permission not granted yet; prompted user.');
+        }
+        return true;
+    },
+    isShiftPressed: () => Boolean(
+        CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, kVK_Shift) ||
+        CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, kVK_RightShift)
+    ),
+    isKeyPressed: (keyCode) => Boolean(CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, keyCode)),
+    toChar: vKeyToChar,
+});
 
-    return true;
-}
-
-function stopGhostTyping() {
-    if (ghostTypingInterval) {
-        clearInterval(ghostTypingInterval);
-        ghostTypingInterval = null;
-    }
-    return true;
-}
+const startGhostTyping = (onKey) => ghostController.start(onKey);
+const stopGhostTyping = () => ghostController.stop();
 
 function getCodeRunCommand(lang, fileName) {
     if (lang === 'python' || lang === 'py') {
@@ -153,10 +117,10 @@ async function requestMicPermission() {
 module.exports = {
     toggleStealthMode,
     vKeyToChar,
-    getAsyncKeyState,
     startGhostTyping,
     stopGhostTyping,
     getCodeRunCommand,
     checkPermissions,
     requestMicPermission
 };
+

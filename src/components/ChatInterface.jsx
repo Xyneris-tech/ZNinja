@@ -1,4 +1,4 @@
-import React, { useRef, memo, useMemo, useState } from 'react'; // Added memo, useState
+﻿import React, { memo, useState, useEffect } from 'react';
 import 'katex/dist/katex.min.css';
 
 const LazyMarkdown = React.lazy(() => import('react-markdown'));
@@ -11,11 +11,34 @@ import ResizeHandle from './ResizeHandle';
 import { LOADER_FRAMES } from '../constants';
 import { DotLoader } from './ui/dot-loader';
 import { PromptInputBox } from './ui/ai-prompt-box';
-function cleanResearchSteps(text) {
-    if (!text || typeof text !== 'string') return text;
-    const regex = /^(?:\*\s*\*|)\s*\[Step\s*\d+\]\s*(?:Initializing deep research interaction|Research agent is scanning sources and analyzing data)[\s\S]*?(?:\*(?:\n|$)|(?:\n|$))/gm;
-    return text.replace(regex, '').trim();
+import { cleanResearchSteps, buildChatHistory } from '../utils/chatUtils';
+
+let cachedPluginsPromise = null;
+function loadMarkdownPlugins() {
+    if (!cachedPluginsPromise) {
+        cachedPluginsPromise = Promise.all([remarkGfm, remarkMath, rehypeKatex]).then(([gfm, math, katex]) => ({
+            remark: [gfm.default, math.default],
+            rehype: [katex.default]
+        }));
+    }
+    return cachedPluginsPromise;
 }
+
+const MediaAttachment = ({ src, alt }) => {
+    const isAudio = src.startsWith('data:audio/') || src.startsWith('data:video/');
+    if (isAudio) {
+        return (
+            <div className="mb-2 bg-neutral-900/60 rounded-xl p-3 border border-emerald-500/20 max-w-sm flex flex-col gap-2">
+                <div className="flex items-center gap-2 text-emerald-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-pulse"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+                    <span className="text-xs font-mono font-bold uppercase tracking-wider">Audio Attachment</span>
+                </div>
+                <audio src={src} controls className="w-full h-8 accent-emerald-500 rounded-md outline-none bg-transparent" />
+            </div>
+        );
+    }
+    return <img src={src} alt={alt} className="max-w-xs max-h-48 rounded mb-2 border border-neutral-600/50 block" />;
+};
 
 // Markdown components definition - Memoized outside component or useMemo
 const MARKDOWN_COMPONENTS = {
@@ -39,16 +62,14 @@ const MARKDOWN_COMPONENTS = {
 
 // Extracted MessageItem
 const MessageItem = memo(({ msg }) => {
-    // Resolve plugins as they are promises in this lazy setup
-    const [plugins, setPlugins] = React.useState({ remark: [], rehype: [] });
+    const [plugins, setPlugins] = useState({ remark: [], rehype: [] });
 
-    React.useEffect(() => {
-        Promise.all([remarkGfm, remarkMath, rehypeKatex]).then(([gfm, math, katex]) => {
-            setPlugins({
-                remark: [gfm.default, math.default],
-                rehype: [katex.default]
-            });
+    useEffect(() => {
+        let mounted = true;
+        loadMarkdownPlugins().then((loaded) => {
+            if (mounted) setPlugins(loaded);
         });
+        return () => { mounted = false; };
     }, []);
 
     return (
@@ -58,40 +79,9 @@ const MessageItem = memo(({ msg }) => {
                 ? 'bg-emerald-500/30' 
                 : (msg.isStreaming && !msg.text) ? 'bg-transparent' : 'bg-zinc-800/50'
             }`}>
-                {msg.images && msg.images.map((img, i) => {
-                    const isAudio = img.startsWith("data:audio/") || img.startsWith("data:video/");
-                    if (isAudio) {
-                        return (
-                            <div key={i} className="mb-2 bg-neutral-900/60 rounded-xl p-3 border border-emerald-500/20 max-w-sm flex flex-col gap-2">
-                                <div className="flex items-center gap-2 text-emerald-400">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-pulse"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
-                                    <span className="text-xs font-mono font-bold uppercase tracking-wider">Audio Attachment</span>
-                                </div>
-                                <audio src={img} controls className="w-full h-8 accent-emerald-500 rounded-md outline-none bg-transparent" />
-                            </div>
-                        );
-                    }
-                    return (
-                        <img key={i} src={img} alt={`Attachment ${i}`} className="max-w-xs max-h-48 rounded mb-2 border border-neutral-600/50 block" />
-                    );
-                })}
-                {msg.image && !msg.images && (() => {
-                    const isAudio = msg.image.startsWith("data:audio/") || msg.image.startsWith("data:video/");
-                    if (isAudio) {
-                        return (
-                            <div className="mb-2 bg-neutral-900/60 rounded-xl p-3 border border-emerald-500/20 max-w-sm flex flex-col gap-2">
-                                <div className="flex items-center gap-2 text-emerald-400">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-pulse"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
-                                    <span className="text-xs font-mono font-bold uppercase tracking-wider">Audio Attachment</span>
-                                </div>
-                                <audio src={msg.image} controls className="w-full h-8 accent-emerald-500 rounded-md outline-none bg-transparent" />
-                            </div>
-                        );
-                    }
-                    return (
-                        <img src={msg.image} alt="Attachment" className="max-w-xs max-h-48 rounded mb-2 border border-neutral-600/50 block" />
-                    );
-                })()}
+                {msg.images
+                    ? msg.images.map((img, i) => <MediaAttachment key={i} src={img} alt={`Attachment ${i}`} />)
+                    : msg.image && <MediaAttachment src={msg.image} alt="Attachment" />}
                 {msg.role === 'ai' ? (
                     <React.Suspense fallback={<div className="animate-pulse text-xs text-neutral-500 italic">Processing response...</div>}>
                         <div className="flex flex-col gap-2 min-w-0">
@@ -275,3 +265,4 @@ const ChatInterface = ({
 };
 
 export default ChatInterface;
+

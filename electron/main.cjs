@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, desktopCapturer, globalShortcut, clipboard, dialog, session } = require('electron');
+﻿const { app, BrowserWindow, ipcMain, desktopCapturer, globalShortcut, clipboard, dialog, session } = require('electron');
 const { autoUpdater } = require('electron-updater');
 
 const fs = require('fs');
 const path = require('path');
+// const { exec } = require('child_process');
 
 // --- Load Modules ---
 const config = require('./config.cjs');
@@ -72,6 +73,23 @@ function createWindow() {
         win.loadFile(indexPath);
     }
 
+    // --- Window Helpers ---
+    function resizeWindowFixed(width, height) {
+        const w = Math.max(Math.floor(width), 200);
+        const h = Math.max(Math.floor(height), 150);
+        win.setResizable(true);
+        win.setSize(w, h);
+        win.setResizable(false);
+    }
+
+    function showStealthWindow() {
+        win.show();
+        win.setSkipTaskbar(true);
+        win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+        win.setAlwaysOnTop(true, 'screen-saver');
+        if (win.isFocusable()) win.focus();
+    }
+
     // --- IPC Handlers ---
 
     async function handleSaveConfig(saveFn, data) {
@@ -80,9 +98,7 @@ function createWindow() {
         if (modelResult.success) {
             config.saveAvailableModels(modelResult.models, modelResult.apiErrorType);
         }
-        win.setResizable(true);
-        win.setSize(600, 400);
-        win.setResizable(false);
+        resizeWindowFixed(600, 400);
         return { success: true, validation: modelResult };
     }
 
@@ -118,9 +134,7 @@ function createWindow() {
     ipcMain.handle('clear-api-key', () => {
         const success = config.clearApiKey();
         if (success) {
-            win.setResizable(true);
-            win.setSize(600, 500);
-            win.setResizable(false);
+            resizeWindowFixed(600, 500);
         }
         return success;
     });
@@ -183,13 +197,7 @@ function createWindow() {
             });
 
             // Restore the window's exact visibility and focus state after capturing
-            if (wasVisible) {
-                win.show();
-                win.setSkipTaskbar(true);
-                win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-                win.setAlwaysOnTop(true, 'screen-saver');
-                if (win.isFocusable()) win.focus();
-            }
+            if (wasVisible) showStealthWindow();
 
             const primarySource = sources[0];
             if (primarySource) {
@@ -256,12 +264,8 @@ function createWindow() {
     ipcMain.on('minimize-app', () => win.hide());
     ipcMain.on('close-app', () => app.quit());
 
-    ipcMain.on('resize-window', (event, { width, height }) => {
-        const w = Math.max(Math.floor(width), 200);
-        const h = Math.max(Math.floor(height), 150);
-        win.setResizable(true);
-        win.setSize(w, h);
-        win.setResizable(false);
+    ipcMain.on('resize-window', (_, { width, height }) => {
+        resizeWindowFixed(width, height);
     });
 
     ipcMain.handle('get-window-size', () => {
@@ -352,10 +356,7 @@ function createWindow() {
         console.log(`[ZNinja Runner] IPC 'run-code' invocation received`);
         console.log(`[ZNinja Runner] Language: ${language}`);
         console.log(`[ZNinja Runner] Input size: ${input ? input.length : 0} chars`);
-
-        const { exec } = require('child_process');
-        const fs = require('fs');
-        const path = require('path');
+const { exec } = require('child_process');
         
         const runId = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
         const runDir = path.join(app.getPath('temp'), 'zninja_runs', `run_${runId}`);
@@ -537,11 +538,7 @@ app.whenReady().then(() => {
         if (win.isVisible()) {
             win.hide();
         } else {
-            win.show();
-            win.setSkipTaskbar(true);
-            win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-            win.setAlwaysOnTop(true, 'screen-saver');
-            if (win.isFocusable()) win.focus();
+            showStealthWindow();
         }
     });
 
@@ -564,3 +561,5 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
 });
+
+

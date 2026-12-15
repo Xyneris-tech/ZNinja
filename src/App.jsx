@@ -1,18 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
 import SetupScreen from './components/SetupScreen';
 import TitleBar from './components/TitleBar';
 import ChatHistorySidebar from './components/ChatHistorySidebar';
 import ChatInterface from './components/ChatInterface';
 import { CanvasContext } from './components/CanvasContext';
 import Canvas from './components/Canvas';
-// import { DEFAULT_PERSONA } from './constants';
-// import { WORKING_MODES } from './modes';
-
-function cleanResearchSteps(text) {
-    if (!text || typeof text !== 'string') return text;
-    const regex = /^(?:\*\s*\*|)\s*\[Step\s*\d+\]\s*(?:Initializing deep research interaction|Research agent is scanning sources and analyzing data)[\s\S]*?(?:\*(?:\n|$)|(?:\n|$))/gm;
-    return text.replace(regex, '').trim();
-}
+import { cleanResearchSteps } from './utils/chatUtils';
 
 function App() {
   // Canvas State & Handlers
@@ -77,15 +70,15 @@ function App() {
   const [updateInfo, setUpdateInfo] = useState(null);
   const [updateStatus, setUpdateStatus] = useState('idle'); // idle, checking, available, downloading, ready, error
   const [downloadProgress, setDownloadProgress] = useState(0);
-  const [updateError, setUpdateError] = useState(null);
   
   const inputRef = useRef(null); // Ref for textarea control
-  const saveTimeoutRef = useRef(null); // Ref for session save debounce
+  const saveTimeoutRef = useRef(null);
+  const clipboardSyncRef = useRef(isClipboardSync);
+  clipboardSyncRef.current = isClipboardSync;
 
   // Dynamic model state
   const [availableModels, setAvailableModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState('gemini-1.5-flash-latest');
-  const [showModelMenu, setShowModelMenu] = useState(false);
   
   const [isSetup, setIsSetup] = useState(false);
   const [checkingKey, setCheckingKey] = useState(true);
@@ -100,8 +93,6 @@ function App() {
   const [fallbackProvider, setFallbackProvider] = useState('auto');
   const [fallbackKey, setFallbackKey] = useState('');
   const [savedProviderKeys, setSavedProviderKeys] = useState({ gemini: [], groq: [], openrouter: [] });
-
-  // ... (useEffect for models and history - unchanged) ...
 
 
   const loadSessions = async () => {
@@ -270,7 +261,7 @@ function App() {
 
         if (window.electron.onClipboardUpdate) {
             unsubs.push(window.electron.onClipboardUpdate((text) => {
-                if (isClipboardSync) {
+                if (clipboardSyncRef.current) {
                     setInputValue(text);
                 }
             }));
@@ -358,30 +349,37 @@ function App() {
                 // Get current selection/cursor position
                 // Note: In Ghost Mode, window might not be focused, but if user clicked, 
                 // selectionStart/End property on the DOM element usually persists.
-                const start = textarea ? textarea.selectionStart : inputValue.length;
-                const end = textarea ? textarea.selectionEnd : inputValue.length;
-                const currentVal = textarea ? textarea.value : inputValue;
-                
+                if (!textarea) {
+                    if (data.text === 'ENTER') {
+                        document.getElementById('send-button')?.click();
+                    } else if (data.text === 'BACKSPACE') {
+                        setInputValue(prev => prev.slice(0, -1));
+                    } else {
+                        setInputValue(prev => prev + data.text);
+                    }
+                    return;
+                }
+
+                const start = textarea.selectionStart;
+                const end = textarea.selectionEnd;
+                const currentVal = textarea.value;
                 let nextVal = currentVal;
                 let nextCursorPos = start;
 
                 if (data.text === 'BACKSPACE') {
                     if (start !== end) {
-                        // Delete Selection
                         nextVal = currentVal.slice(0, start) + currentVal.slice(end);
                         nextCursorPos = start;
                     } else if (start > 0) {
-                        // Standard Backspace
                         nextVal = currentVal.slice(0, start - 1) + currentVal.slice(end);
                         nextCursorPos = start - 1;
                     }
                 } else if (data.text === 'ENTER') {
                     document.getElementById('send-button')?.click();
-                    return; // Don't update input
+                    return;
                 } else {
-                    // Insert Character
-                     nextVal = currentVal.slice(0, start) + data.text + currentVal.slice(end);
-                     nextCursorPos = start + data.text.length;
+                    nextVal = currentVal.slice(0, start) + data.text + currentVal.slice(end);
+                    nextCursorPos = start + data.text.length;
                 }
 
                 setInputValue(nextVal);
@@ -439,11 +437,9 @@ function App() {
         if (window.electron.onUpdateError) {
             unsubs.push(window.electron.onUpdateError((err) => {
                 console.error('Update error:', err);
-                setUpdateError(err);
                 setUpdateStatus('error');
                 setTimeout(() => {
                     setUpdateStatus('idle');
-                    setUpdateError(null);
                 }, 5000);
             }));
         }
@@ -454,7 +450,7 @@ function App() {
             if (typeof unsub === 'function') unsub();
         });
     };
-  }, [isClipboardSync]);
+  }, []);
 
   const checkForUpdates = async () => {
     if (window.electron && window.electron.checkForUpdate) {
@@ -509,7 +505,6 @@ function App() {
     }
   };
 
-  // ... (useEffect for saving session - unchanged) ...
   useEffect(() => {
     if (!currentSessionId && messages.length > 1) {
        setCurrentSessionId(Date.now().toString());
@@ -967,3 +962,4 @@ function App() {
 }
 
 export default App;
+

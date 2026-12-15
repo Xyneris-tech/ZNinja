@@ -1,31 +1,11 @@
-import React from "react";
+﻿import React from "react";
 import { createPortal } from "react-dom";
 // @ts-ignore
 import MeetingRecorder from "../MeetingRecorder";
 import Tooltip from "./tooltip";
+import { cn } from "../../utils/chatUtils";
+import { XIcon } from "../Icons";
 
-// Utility function to merge classnames
-const cn = (...classes) => classes.filter(Boolean).join(" ");
-
-// Inline SVG components replacing Lucide React icons
-const XIcon = ({ className, ...props }) => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    width="24"
-    height="24"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    {...props}
-  >
-    <path d="M18 6 6 18" />
-    <path d="m6 6 12 12" />
-  </svg>
-);
 
 const PaperclipIcon = ({ className, ...props }) => (
   <svg
@@ -155,51 +135,6 @@ const AudioIcon = ({ className, ...props }) => (
   </svg>
 );
 
-const styles = `
-  *:focus-visible {
-    outline-offset: 0 !important;
-    --ring-offset: 0 !important;
-  }
-  textarea::-webkit-scrollbar {
-    width: 6px;
-  }
-  textarea::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  textarea::-webkit-scrollbar-thumb {
-    background-color: #444444;
-    border-radius: 3px;
-  }
-  textarea::-webkit-scrollbar-thumb:hover {
-    background-color: #555555;
-  }
-  
-  @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-  
-  @keyframes scaleIn {
-    from {
-      opacity: 0;
-      transform: scale(0.95);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-  .animate-scale-in {
-    animation: scaleIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    transform-origin: bottom right;
-  }
-`;
-
-if (typeof document !== "undefined") {
-  const styleSheet = document.createElement("style");
-  styleSheet.innerText = styles;
-  document.head.appendChild(styleSheet);
-}
 
 const Textarea = React.forwardRef(
   ({ className, ...props }, ref) => (
@@ -252,77 +187,6 @@ const Button = React.forwardRef(
 
 Button.displayName = "Button";
 
-// Voice Recorder Component
-const VoiceRecorder = ({
-  isRecording,
-  onStartRecording,
-  onStopRecording,
-  visualizerBars = 32,
-}) => {
-  const [time, setTime] = React.useState(0);
-  const timerRef = React.useRef(null);
-
-  React.useEffect(() => {
-    if (isRecording) {
-      onStartRecording();
-
-      timerRef.current = setInterval(() => {
-        setTime((t) => t + 1);
-      }, 1000);
-    } else {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-
-      onStopRecording(time);
-      setTime(0);
-    }
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [isRecording]);
-
-  const formatTime = (seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-
-    return `${mins.toString().padStart(2, "0")}:${secs
-      .toString()
-      .padStart(2, "0")}`;
-  };
-
-  return (
-    <div
-      className={cn(
-        "flex flex-col items-center justify-center w-full transition-all duration-300 py-3",
-        isRecording ? "opacity-100" : "opacity-0 h-0"
-      )}
-    >
-      <div className="flex items-center gap-2 mb-3">
-        <div className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-        <span className="font-mono text-sm text-white/80">
-          {formatTime(time)}
-        </span>
-      </div>
-
-      <div className="w-full h-10 flex items-center justify-center gap-0.5 px-4">
-        {[...Array(visualizerBars)].map((_, i) => (
-          <div
-            key={i}
-            className="w-0.5 rounded-full bg-white/50 animate-pulse"
-            style={{
-              height: `${Math.max(15, Math.random() * 100)}%`,
-              animationDelay: `${i * 0.05}s`,
-              animationDuration: `${0.5 + Math.random() * 0.5}s`,
-            }}
-          />
-        ))}
-      </div>
-    </div>
-  );
-};
 
 // Image View Dialog for Attachment Previews with Screen Capture Protection
 const ImageViewDialog = ({ imageUrl, onClose, isCapturing = false }) => {
@@ -567,24 +431,6 @@ const CustomDivider = () => (
   </div>
 );
 
-// Beautiful model name formatting helper
-const formatModelName = (modelName) => {
-  if (!modelName) return "Select Model";
-  const base = modelName.split('/').pop();
-
-  if (base.toLowerCase().includes("gemini")) {
-    let formatted = base
-      .replace(/-/g, ' ')
-      .replace(/\b(gemini)\b/gi, 'Gemini')
-      .replace(/\b(flash)\b/gi, 'Flash')
-      .replace(/\b(pro)\b/gi, 'Pro')
-      .replace(/\b(latest)\b/gi, '')
-      .replace(/\b(exp)\b/gi, '(Exp)')
-      .trim();
-    return formatted;
-  }
-  return base;
-};
 
 // Main Prompt Input Box component
 export const PromptInputBox = React.forwardRef((props, ref) => {
@@ -650,11 +496,14 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
     }
   };
 
+  const AUDIO_EXTENSIONS = [".mp3", ".wav", ".webm", ".ogg", ".m4a", ".flac", ".aac", ".opus", ".oga"];
+  const getFileExt = (file) => (file.name ? file.name.substring(file.name.lastIndexOf(".")).toLowerCase() : "");
+  const isAudioFile = (file) => file.type.startsWith("audio/") || AUDIO_EXTENSIONS.includes(getFileExt(file));
+
   const processFile = (file) => {
     const isImage = file.type.startsWith("image/");
-    const audioExtensions = [".mp3", ".wav", ".webm", ".ogg", ".m4a", ".flac", ".aac", ".opus", ".oga"];
-    const fileExtension = file.name ? file.name.substring(file.name.lastIndexOf(".")).toLowerCase() : "";
-    const isAudio = file.type.startsWith("audio/") || audioExtensions.includes(fileExtension);
+    const fileExtension = getFileExt(file);
+    const isAudio = isAudioFile(file);
 
     if (!isImage && !isAudio) {
       console.log("Only image and audio files are allowed");
@@ -702,16 +551,12 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
     e.stopPropagation();
 
     const droppedFiles = Array.from(e.dataTransfer.files);
-    const audioExtensions = [".mp3", ".wav", ".webm", ".ogg", ".m4a", ".flac", ".aac", ".opus", ".oga"];
-    const validFiles = droppedFiles.filter((file) => {
-      const fileExtension = file.name ? file.name.substring(file.name.lastIndexOf(".")).toLowerCase() : "";
-      return file.type.startsWith("image/") || file.type.startsWith("audio/") || audioExtensions.includes(fileExtension);
-    });
+    const validFiles = droppedFiles.filter((file) => file.type.startsWith("image/") || isAudioFile(file));
 
     if (validFiles.length > 0) {
       processFile(validFiles[0]);
     }
-  }, [attachments]);
+  }, []);
 
   const handleRemoveFile = (index) => {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
@@ -740,9 +585,7 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
       } else if (items[i].kind === "file") {
         const file = items[i].getAsFile();
         if (file) {
-          const audioExtensions = [".mp3", ".wav", ".webm", ".ogg", ".m4a", ".flac", ".aac", ".opus", ".oga"];
-          const fileExtension = file.name ? file.name.substring(file.name.lastIndexOf(".")).toLowerCase() : "";
-          if (audioExtensions.includes(fileExtension)) {
+          if (AUDIO_EXTENSIONS.includes(getFileExt(file))) {
             e.preventDefault();
             processFile(file);
             break;
@@ -750,7 +593,7 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
         }
       }
     }
-  }, [attachments]);
+  }, []);
 
   React.useEffect(() => {
     document.addEventListener("paste", handlePaste);
@@ -1089,3 +932,4 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
 });
 
 PromptInputBox.displayName = "PromptInputBox";
+

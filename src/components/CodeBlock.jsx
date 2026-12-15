@@ -1,20 +1,8 @@
-import React, { useState, useContext } from 'react';
+﻿import React, { useState, useContext } from 'react';
 import { CheckIcon, ClipboardIcon, SplitIcon } from './Icons';
 import { CanvasContext } from './CanvasContext';
 
-// Lazy-load our lightweight PrismLight wrapper instead of the full Prism bundle.
-// This keeps the initial JS parse budget tiny — the highlighter only downloads
-// when the first code block is rendered.
-const SyntaxHighlighter = React.lazy(() =>
-    import('./SyntaxHighlighterWrapper').then(module => ({
-        default: (props) => (
-            <module.SyntaxHighlighter
-                style={module.vscDarkPlus}
-                {...props}
-            />
-        )
-    }))
-);
+import SyntaxHighlighter from './LazySyntaxHighlighter';
 
 const CodeBlock = ({ inline, className, children, ...props }) => {
     const match = /language-(\w+)/.exec(className || '');
@@ -94,3 +82,4 @@ const CodeBlock = ({ inline, className, children, ...props }) => {
 };
 
 export default CodeBlock;
+

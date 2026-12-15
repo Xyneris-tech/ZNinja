@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, memo } from 'react';
+﻿import React, { useState, useRef, useEffect, memo } from 'react';
 import { MicIcon, StopCircleIcon, SaveIcon, PlayIcon, PauseIcon, VideoIcon, ChevronLeftIcon } from './Icons';
 import Tooltip from './ui/tooltip';
 
@@ -39,6 +39,7 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
     const [isPlaying, setIsPlaying] = useState(false);
     const [mode, setMode] = useState('audio'); // 'audio' | 'video'
     const [isExpanded, setIsExpanded] = useState(false);
+    const [previewUrl, setPreviewUrl] = useState(null);
     
     // Refs for cleanup
     const mediaRecorderRef = useRef(null);
@@ -48,8 +49,22 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
     const audioRef = useRef(null);
 
     useEffect(() => {
+        if (!recordedBlob || mode !== 'video') {
+            setPreviewUrl(null);
+            return;
+        }
+        const url = URL.createObjectURL(recordedBlob);
+        setPreviewUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [recordedBlob, mode]);
+
+    useEffect(() => {
         return () => {
             stopRecordingAndCleanup();
+            if (audioRef.current?.src) {
+                URL.revokeObjectURL(audioRef.current.src);
+                audioRef.current = null;
+            }
         };
     }, []);
 
@@ -197,6 +212,11 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
     };
 
     const handleDiscard = () => {
+        if (audioRef.current) {
+            audioRef.current.pause();
+            if (audioRef.current.src) URL.revokeObjectURL(audioRef.current.src);
+            audioRef.current = null;
+        }
         setReviewMode(false);
         setRecordedBlob(null);
         setIsPlaying(false);
@@ -228,7 +248,7 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
         reader.onloadend = async () => {
             const buffer = new Uint8Array(reader.result);
             try {
-                const ext = mode === 'video' ? 'webm' : 'webm';
+                const ext = 'webm';
                 const prefix = mode === 'video' ? 'recording' : 'meeting';
 
                 const result = await window.electron.saveFile({ 
@@ -268,10 +288,9 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
 
     if (reviewMode && recordedBlob) {
          if (mode === 'video') {
-             const url = URL.createObjectURL(recordedBlob);
              return (
                 <div className="flex flex-col gap-2 bg-neutral-800 p-2 absolute bottom-36 right-4 rounded-lg border border-neutral-600 shadow-xl z-50">
-                    <video src={url} controls className="w-52 rounded bg-black" />
+                    {previewUrl && <video src={previewUrl} controls className="w-52 rounded bg-black" />}
                     <div className="flex items-center justify-between">
                         <button 
                             onClick={handleSave}
@@ -381,3 +400,4 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
 };
 
 export default MeetingRecorder;
+

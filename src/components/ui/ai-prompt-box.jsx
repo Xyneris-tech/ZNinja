@@ -608,12 +608,23 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
     setSelectedModel = () => { },
     onStop = () => { },
     disabled = false,
+    activeProvider = 'gemini',
+    configuredProviders = ['gemini'],
+    onProviderChange = () => { },
   } = props;
+
+  const PROVIDER_CAPABILITIES = {
+    gemini: { label: 'Gemini', webSearch: true, deepResearch: true, audio: true },
+    groq: { label: 'Groq', webSearch: true, deepResearch: false, audio: true },
+    openrouter: { label: 'OpenRouter', webSearch: false, deepResearch: false, audio: false },
+  };
+  const caps = PROVIDER_CAPABILITIES[activeProvider] || PROVIDER_CAPABILITIES.gemini;
 
   const [selectedImage, setSelectedImage] = React.useState(null);
   const [showSearch, setShowSearch] = React.useState(false);
   const [showThink, setShowThink] = React.useState(workingMode === "research");
   const [showModelMenu, setShowModelMenu] = React.useState(false);
+  const [showProviderMenu, setShowProviderMenu] = React.useState(false);
 
   const uploadInputRef = React.useRef(null);
   const promptBoxRef = React.useRef(null);
@@ -897,17 +908,18 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
 
             <CustomDivider />
 
-            <PromptInputAction tooltip="Web Search">
+            <PromptInputAction tooltip={caps.webSearch ? "Web Search" : `Web Search is not available for ${caps.label}`}>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 className={cn(
                   "rounded-full transition-all duration-200 hover:bg-white/10 h-8 w-8",
-                  showSearch ? "text-[#9b87f5]" : "text-gray-400 hover:text-white"
+                  !caps.webSearch && "opacity-40 cursor-not-allowed",
+                  showSearch && caps.webSearch ? "text-[#9b87f5]" : "text-gray-400 hover:text-white"
                 )}
-                onClick={() => handleToggleChange("search")}
-                disabled={disabled}
+                onClick={() => caps.webSearch && handleToggleChange("search")}
+                disabled={disabled || !caps.webSearch}
               >
                 <GlobeIcon className="h-[18px] w-[18px]" />
               </Button>
@@ -915,17 +927,18 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
 
             <CustomDivider />
 
-            <PromptInputAction tooltip="Deep Research (Native Google Research)">
+            <PromptInputAction tooltip={caps.deepResearch ? "Deep Research (Native Google Research)" : `Deep Research is not available for ${caps.label}`}>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 className={cn(
                   "rounded-full transition-all duration-200 hover:bg-white/10 h-8 w-8",
-                  showThink ? "text-[#9b87f5]" : "text-gray-400 hover:text-white"
+                  !caps.deepResearch && "opacity-40 cursor-not-allowed",
+                  showThink && caps.deepResearch ? "text-[#9b87f5]" : "text-gray-400 hover:text-white"
                 )}
-                onClick={() => handleToggleChange("think")}
-                disabled={disabled}
+                onClick={() => caps.deepResearch && handleToggleChange("think")}
+                disabled={disabled || !caps.deepResearch}
               >
                 <BrainCogIcon className="h-[18px] w-[18px]" />
               </Button>
@@ -934,15 +947,67 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
             {handleSendAudio && (
               <>
                 <CustomDivider />
-                <div className="flex items-center">
-                  {/* @ts-ignore */}
-                  <MeetingRecorder onRecordingComplete={handleSendAudio} />
-                </div>
+                {caps.audio ? (
+                  <div className="flex items-center">
+                    {/* @ts-ignore */}
+                    <MeetingRecorder onRecordingComplete={handleSendAudio} />
+                  </div>
+                ) : (
+                  <PromptInputAction tooltip={`Audio recording is not available for ${caps.label}`}>
+                    <div className="flex items-center opacity-40 pointer-events-none">
+                      {/* @ts-ignore */}
+                      <MeetingRecorder onRecordingComplete={handleSendAudio} />
+                    </div>
+                  </PromptInputAction>
+                )}
               </>
             )}
           </PromptInputActions>
 
           <div className="flex items-center gap-2 relative">
+            {/* Provider Dropdown */}
+            {configuredProviders.length > 1 && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProviderMenu(!showProviderMenu);
+                    setShowModelMenu(false);
+                  }}
+                  className="bg-neutral-800/60 hover:bg-neutral-700/80 text-[11px] text-neutral-300 px-2.5 py-1 rounded-md border border-white/5 flex items-center gap-1.5 transition-all duration-200 font-mono"
+                >
+                  <span>{caps.label}</span>
+                  <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-300 ${showProviderMenu ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
+
+                {showProviderMenu && (
+                  <>
+                    <div className="fixed inset-0 z-[1000]" onClick={() => setShowProviderMenu(false)} />
+                    <div className="absolute bottom-full right-0 mb-2 py-1 bg-neutral-900/95 backdrop-blur-xl border border-white/10 rounded-lg shadow-2xl z-[1001] min-w-[140px]">
+                      {configuredProviders.map(p => (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => {
+                            setShowProviderMenu(false);
+                            setShowSearch(false);
+                            if (p !== 'gemini') {
+                              setShowThink(false);
+                              setWorkingMode?.('general');
+                            }
+                            onProviderChange(p);
+                          }}
+                          className={`w-full text-left px-4 py-2 text-[11px] hover:bg-white/5 transition-colors font-mono ${activeProvider === p ? 'text-emerald-400 bg-emerald-400/5' : 'text-neutral-400'}`}
+                        >
+                          {PROVIDER_CAPABILITIES[p]?.label || p}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Model Dropdown */}
             {availableModels.length > 0 && (
               <div className="relative">

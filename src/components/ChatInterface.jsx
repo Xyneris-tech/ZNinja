@@ -183,7 +183,10 @@ const ChatInterface = ({
     setWorkingMode,
     isCapturing,
     onStop,
-    apiErrorType
+    apiErrorType,
+    activeProvider = 'gemini',
+    configuredProviders = ['gemini'],
+    onProviderChange = () => {}
 }) => {
     return (
         <div className="flex-1 flex flex-col w-full relative overflow-hidden min-h-0">
@@ -222,6 +225,9 @@ const ChatInterface = ({
                     selectedModel={selectedModel}
                     availableModels={availableModels}
                     setSelectedModel={setSelectedModel}
+                    activeProvider={activeProvider}
+                    configuredProviders={configuredProviders}
+                    onProviderChange={onProviderChange}
                 />
                 
                 <span className="text-xs w-full flex justify-center items-center text-neutral-500 select-none">

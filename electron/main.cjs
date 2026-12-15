@@ -7,7 +7,7 @@ const path = require('path');
 // --- Load Modules ---
 const config = require('./config.cjs');
 const native = require('./platform/index.cjs');
-const gemini = require('./gemini.cjs');
+const aiRouter = require('./aiRouter.cjs');
 
 // --- Environment Setup ---
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
@@ -74,23 +74,44 @@ function createWindow() {
 
     // --- IPC Handlers ---
 
-    // Config & Sessions
-    ipcMain.handle('save-api-key', async (_, data) => {
-        const success = config.saveApiKey(data);
-        if (success) {
-            // Immediately fetch available models for this new key
-            const modelResult = await gemini.listModels();
-            if (modelResult.success) {
-                config.saveAvailableModels(modelResult.models, modelResult.apiErrorType);
-            }
-
-            win.setResizable(true);
-            win.setSize(600, 400);
-            win.setResizable(false);
-            
-            return { success: true, validation: modelResult };
+    async function handleSaveConfig(saveFn, data) {
+        if (!saveFn(data)) return { success: false };
+        const modelResult = await aiRouter.listModels();
+        if (modelResult.success) {
+            config.saveAvailableModels(modelResult.models, modelResult.apiErrorType);
         }
-        return { success: false };
+        win.setResizable(true);
+        win.setSize(600, 400);
+        win.setResizable(false);
+        return { success: true, validation: modelResult };
+    }
+
+    // Config & Sessions
+    ipcMain.handle('get-provider-config', () => config.getProviderConfig());
+    ipcMain.handle('save-provider-config', (_, data) => handleSaveConfig(config.saveProviderConfig, data));
+    ipcMain.handle('save-api-key', (_, data) => handleSaveConfig(config.saveApiKey, data));
+    ipcMain.handle('switch-provider', async (_, nextProvider) => {
+        const cfg = config.getProviderConfig();
+        const keys = cfg.providerKeys[nextProvider] || [];
+        if (keys.length === 0) {
+            return { success: false, error: `No API key saved for ${nextProvider}.` };
+        }
+        config.saveProviderConfig({
+            provider: nextProvider,
+            fallbackProvider: cfg.fallbackProvider,
+            keys,
+            encrypted: cfg.isEncrypted
+        });
+        const modelResult = await aiRouter.listModels();
+        if (modelResult.success) {
+            config.saveAvailableModels(modelResult.models, modelResult.apiErrorType);
+        }
+        return {
+            success: true,
+            provider: nextProvider,
+            models: modelResult.models || [],
+            apiErrorType: modelResult.apiErrorType || null
+        };
     });
     ipcMain.handle('get-api-key', () => config.getApiKey());
     ipcMain.handle('get-api-keys', () => config.getApiKeys());
@@ -110,19 +131,27 @@ function createWindow() {
     ipcMain.handle('delete-session', async (_, sessionId) => config.deleteSession(sessionId));
     ipcMain.handle('clear-all-sessions', async () => config.saveSessions([]));
 
-    // Gemini
+    // AI Router (Gemini + Groq + OpenRouter)
     ipcMain.handle('list-models', async () => {
-        // Try to get from local config first (Fast)
+        const { provider } = config.getProviderConfig();
         const stored = config.getAvailableModels();
-        if (stored && stored.models && stored.models.length > 0) {
+        const hasGeminiCache = stored?.models?.some(m => m.includes('gemini-'));
+        const cacheMatchesProvider =
+            (provider === 'gemini' && hasGeminiCache) ||
+            (provider !== 'gemini' && !hasGeminiCache);
+
+        if (stored && stored.models && stored.models.length > 0 && cacheMatchesProvider) {
             return { success: true, models: stored.models, apiErrorType: stored.apiErrorType };
         }
-        // Fallback to fresh fetch if none stored
-        return gemini.listModels();
+        const fresh = await aiRouter.listModels();
+        if (fresh.success) {
+            config.saveAvailableModels(fresh.models, fresh.apiErrorType);
+        }
+        return fresh;
     });
-    ipcMain.handle('ask-gemini', async (_, payload) => gemini.askGemini(payload));
+    ipcMain.handle('ask-gemini', async (_, payload) => aiRouter.askAI(payload));
     ipcMain.on('stream-gemini', async (event, payload) => {
-        gemini.streamGemini(payload, {
+        aiRouter.streamAI(payload, {
             onChunk: (data, replace = false) => {
                 if (typeof data === 'string') {
                     win.webContents.send('gemini-chunk', { text: data, replace });
@@ -135,7 +164,7 @@ function createWindow() {
         });
     });
     ipcMain.on('stop-gemini', () => {
-        gemini.abortActiveStream();
+        aiRouter.abortActiveStream();
     });
 
     ipcMain.handle('capture-screen', async () => {

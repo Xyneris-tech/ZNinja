@@ -6,52 +6,93 @@ const { app, safeStorage } = require('electron');
 const configPath = path.join(app.getPath('userData'), 'config.json');
 const sessionsPath = path.join(app.getPath('userData'), 'chat-sessions.json');
 
-// --- API Key & Persona ---
-function getApiKeys() {
-    try {
-        if (fs.existsSync(configPath)) {
-            const data = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-            let keys = [];
+const VALID_PROVIDERS = ['gemini', 'groq', 'openrouter'];
+const VALID_FALLBACKS = ['auto', 'none', ...VALID_PROVIDERS];
 
-            if (data.apiKeys && Array.isArray(data.apiKeys)) {
-                keys = data.apiKeys;
-            } else if (data.apiKey) {
-                keys = [data.apiKey]; // Old format fallback
-            }
+function readConfigFile() {
+    if (!fs.existsSync(configPath)) return {};
+    return JSON.parse(fs.readFileSync(configPath, 'utf8'));
+}
 
-            // Handle Decryption if flag is set
-            if (data.isEncrypted && keys.length > 0 && safeStorage.isEncryptionAvailable()) {
-                let foundInconsistency = false;
-                keys = keys.map(k => {
-                    try {
-                        const decrypted = safeStorage.decryptString(Buffer.from(k, 'base64'));
-                        return decrypted;
-                    } catch (e) {
-                        // If decryption fails, it's likely a plain text key.
-                        // We mark this so we can auto-repair the config file flag later.
-                        foundInconsistency = true;
-                        return k; 
-                    }
-                });
+function writeConfigFile(data) {
+    fs.writeFileSync(configPath, JSON.stringify(data, null, 2));
+}
 
-                // Auto-Repair: If we had to fall back to plain text for any key,
-                // update the config flag so we don't keep trying to decrypt in the future.
-                if (foundInconsistency) {
-                    data.isEncrypted = false;
-                    try {
-                        fs.writeFileSync(configPath, JSON.stringify(data, null, 2));
-                    } catch (err) {
-                        // Ignore write errors during auto-repair
-                    }
-                }
-            }
-            return keys;
-        }
-    } catch (e) {
-        console.error("Error reading config:", e);
+function decryptKeys(keys, isEncrypted) {
+    if (!Array.isArray(keys) || keys.length === 0) return { keys: [], hadPlaintext: false };
+    if (!isEncrypted || !safeStorage.isEncryptionAvailable()) {
+        return { keys: keys.filter(Boolean), hadPlaintext: false };
     }
-    const envKey = process.env.VITE_GEMINI;
-    return envKey ? [envKey] : [];
+    let hadPlaintext = false;
+    const decrypted = keys.map(k => {
+        try {
+            return safeStorage.decryptString(Buffer.from(k, 'base64'));
+        } catch {
+            hadPlaintext = true;
+            return k;
+        }
+    });
+    return { keys: decrypted.filter(Boolean), hadPlaintext };
+}
+
+function encryptKeys(keys, shouldEncrypt) {
+    const clean = (keys || []).map(k => k.trim()).filter(Boolean);
+    if (!shouldEncrypt || !safeStorage.isEncryptionAvailable()) return clean;
+    return clean.map(k => safeStorage.encryptString(k).toString('base64'));
+}
+
+// --- API Key & Provider Config ---
+function getProviderConfig() {
+    try {
+        const data = readConfigFile();
+        const provider = VALID_PROVIDERS.includes(data.provider) ? data.provider : 'gemini';
+        const fallbackProvider = VALID_FALLBACKS.includes(data.fallbackProvider) ? data.fallbackProvider : 'auto';
+        const isEncrypted = Boolean(data.isEncrypted);
+
+        const rawProviderKeys = data.providerKeys || {};
+        const legacyKeys = Array.isArray(data.apiKeys) ? data.apiKeys : (data.apiKey ? [data.apiKey] : []);
+        const geminiRaw = Array.isArray(rawProviderKeys.gemini) && rawProviderKeys.gemini.length > 0 ? rawProviderKeys.gemini : legacyKeys;
+
+        let needsRepair = false;
+        const providerKeys = {};
+        for (const p of VALID_PROVIDERS) {
+            const raw = p === 'gemini' ? geminiRaw : (rawProviderKeys[p] || []);
+            const res = decryptKeys(raw, isEncrypted);
+            if (res.hadPlaintext) needsRepair = true;
+            providerKeys[p] = res.keys;
+        }
+
+        if (providerKeys.gemini.length === 0 && process.env.VITE_GEMINI) {
+            providerKeys.gemini = [process.env.VITE_GEMINI];
+        }
+
+        if (needsRepair && data.isEncrypted) {
+            data.isEncrypted = false;
+            try { writeConfigFile(data); } catch {}
+        }
+
+        return { provider, fallbackProvider, providerKeys, isEncrypted };
+    } catch (e) {
+        console.error("Error reading provider config:", e);
+        return {
+            provider: 'gemini',
+            fallbackProvider: 'none',
+            providerKeys: { gemini: process.env.VITE_GEMINI ? [process.env.VITE_GEMINI] : [], groq: [], openrouter: [] },
+            isEncrypted: false
+        };
+    }
+}
+
+function getKeysForProvider(provider) {
+    const cfg = getProviderConfig();
+    return cfg.providerKeys[provider] || [];
+}
+
+function getApiKeys() {
+    const cfg = getProviderConfig();
+    const active = cfg.providerKeys[cfg.provider] || [];
+    if (active.length > 0) return active;
+    return cfg.providerKeys.gemini || [];
 }
 
 function getApiKey() {
@@ -59,70 +100,79 @@ function getApiKey() {
     return keys.length > 0 ? keys[0] : null;
 }
 
-function saveApiKey(payload) {
+function saveProviderConfig({ provider = 'gemini', fallbackProvider = 'auto', keys = [], allProviderKeys = null, fallbackKeys = [], encrypted = true, role }) {
     try {
-        let current = {};
-        if (fs.existsSync(configPath)) {
-            current = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        }
-        
-        let keysToSave = [];
-        let shouldEncrypt = false;
+        const current = readConfigFile();
+        const activeProvider = VALID_PROVIDERS.includes(provider) ? provider : 'gemini';
+        const activeFallback = VALID_FALLBACKS.includes(fallbackProvider) && fallbackProvider !== activeProvider
+            ? fallbackProvider
+            : 'auto';
+        const shouldEncrypt = Boolean(encrypted);
 
-        // Support saving both key(s) and role
-        if (typeof payload === 'object' && !Array.isArray(payload)) {
-            if (payload.keys && Array.isArray(payload.keys)) {
-                keysToSave = payload.keys.filter(k => k && k.trim());
-            } else if (payload.key) {
-                keysToSave = [payload.key];
+        const existingDecrypted = getProviderConfig().providerKeys;
+        const nextDecrypted = { ...existingDecrypted };
+        if (allProviderKeys && typeof allProviderKeys === 'object') {
+            for (const p of VALID_PROVIDERS) {
+                if (Array.isArray(allProviderKeys[p])) {
+                    nextDecrypted[p] = allProviderKeys[p].map(k => k.trim()).filter(Boolean);
+                }
             }
-            if (payload.role) current.systemInstruction = payload.role;
-            if (payload.encrypted !== undefined) shouldEncrypt = payload.encrypted;
-        } else if (Array.isArray(payload)) {
-            keysToSave = payload.filter(k => k && k.trim());
-        } else {
-            keysToSave = [payload];
+        }
+        nextDecrypted[activeProvider] = (keys || []).map(k => k.trim()).filter(Boolean);
+        if (VALID_PROVIDERS.includes(activeFallback) && Array.isArray(fallbackKeys)) {
+            const cleanFallback = fallbackKeys.map(k => k.trim()).filter(Boolean);
+            if (cleanFallback.length > 0) nextDecrypted[activeFallback] = cleanFallback;
         }
 
+        const encryptedProviderKeys = {};
+        for (const p of VALID_PROVIDERS) {
+            encryptedProviderKeys[p] = encryptKeys(nextDecrypted[p], shouldEncrypt);
+        }
+
+        current.provider = activeProvider;
+        current.fallbackProvider = activeFallback;
+        current.providerKeys = encryptedProviderKeys;
         current.isEncrypted = shouldEncrypt;
+        current.apiKeys = encryptedProviderKeys.gemini;
+        if (encryptedProviderKeys.gemini.length > 0) current.apiKey = encryptedProviderKeys.gemini[0];
+        if (role) current.systemInstruction = role;
 
-        if (shouldEncrypt && safeStorage.isEncryptionAvailable()) {
-            current.apiKeys = keysToSave.map(k => {
-                const encryptedBuffer = safeStorage.encryptString(k);
-                return encryptedBuffer.toString('base64');
-            });
-        } else {
-            current.apiKeys = keysToSave;
-        }
-
-        // Backward compatibility
-        if (current.apiKeys.length > 0) current.apiKey = current.apiKeys[0];
-
-        fs.writeFileSync(configPath, JSON.stringify(current, null, 2));
+        writeConfigFile(current);
         return true;
     } catch (e) {
-        console.error("Error saving config:", e);
+        console.error("Error saving provider config:", e);
         return false;
     }
+}
+
+function saveApiKey(payload) {
+    if (typeof payload === 'object' && !Array.isArray(payload)) {
+        const keys = Array.isArray(payload.keys) ? payload.keys : (payload.key ? [payload.key] : []);
+        return saveProviderConfig({
+            provider: payload.provider || 'gemini',
+            fallbackProvider: payload.fallbackProvider || 'none',
+            keys,
+            fallbackKeys: payload.fallbackKeys || [],
+            encrypted: payload.encrypted !== undefined ? payload.encrypted : false,
+            role: payload.role
+        });
+    }
+    const keys = Array.isArray(payload) ? payload : [payload];
+    return saveProviderConfig({ provider: 'gemini', keys, encrypted: false });
 }
 
 function clearApiKey() {
     try {
         if (fs.existsSync(configPath)) {
-            const current = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-            if (current.apiKey) {
-                delete current.apiKey;
-            }
-            if (current.apiKeys) {
-                delete current.apiKeys;
-            }
-            if (current.availableModels) {
-                delete current.availableModels;
-            }
-            if (current.apiErrorType) {
-                delete current.apiErrorType;
-            }
-            fs.writeFileSync(configPath, JSON.stringify(current, null, 2));
+            const current = readConfigFile();
+            delete current.apiKey;
+            delete current.apiKeys;
+            delete current.providerKeys;
+            delete current.provider;
+            delete current.fallbackProvider;
+            delete current.availableModels;
+            delete current.apiErrorType;
+            writeConfigFile(current);
         }
         return true;
     } catch (e) {
@@ -231,6 +281,9 @@ module.exports = {
     getApiKeys,
     saveApiKey,
     clearApiKey,
+    getProviderConfig,
+    saveProviderConfig,
+    getKeysForProvider,
     getAvailableModels,
     saveAvailableModels,
     getSystemInstruction,

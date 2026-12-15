@@ -96,6 +96,10 @@ function App() {
   const [isEncrypted, setIsEncrypted] = useState(true); // Default to encrypted
   const [invalidSlots, setInvalidSlots] = useState([]);
   const [isValidating, setIsValidating] = useState(false);
+  const [activeProvider, setActiveProvider] = useState('gemini');
+  const [fallbackProvider, setFallbackProvider] = useState('auto');
+  const [fallbackKey, setFallbackKey] = useState('');
+  const [savedProviderKeys, setSavedProviderKeys] = useState({ gemini: [], groq: [], openrouter: [] });
 
   // ... (useEffect for models and history - unchanged) ...
 
@@ -152,9 +156,18 @@ function App() {
     
     setIsValidating(true);
     try {
-        if (window.electron && window.electron.saveApiKey) {
-            const result = await window.electron.saveApiKey({ 
+        const saveFn = window.electron?.saveProviderConfig || window.electron?.saveApiKey;
+        if (saveFn) {
+            const mergedKeys = {
+                ...savedProviderKeys,
+                [activeProvider]: filteredKeys
+            };
+            const result = await saveFn({ 
+                provider: activeProvider,
+                fallbackProvider,
                 keys: filteredKeys,
+                allProviderKeys: mergedKeys,
+                fallbackKeys: fallbackKey.trim() ? [fallbackKey.trim()] : [],
                 encrypted: isEncrypted
             });
             if (result && result.success) {
@@ -168,8 +181,14 @@ function App() {
                     }
                     return; // Stay on SetupScreen so they can see which ones are invalid
                 }
+                if (validation && !validation.success && validation.error) {
+                    setInvalidSlots([]);
+                    setSetupError(validation.error);
+                    return;
+                }
                 
                 setInvalidSlots([]);
+                setSavedProviderKeys(prev => ({ ...prev, [activeProvider]: filteredKeys }));
                 setIsSetup(true);
                 fetchModels();
             } else {
@@ -182,22 +201,54 @@ function App() {
   };
 
   useEffect(() => {
-    // Check for API Keys
-    if (window.electron && window.electron.getApiKeys) {
-        window.electron.getApiKeys().then(keys => {
-            if (keys && keys.length > 0) {
-                setSetupKeys(keys);
-                setIsSetup(true);
-                fetchModels(); 
+    const initConfig = async () => {
+        try {
+            if (window.electron?.getProviderConfig) {
+                const cfg = await window.electron.getProviderConfig();
+                const prov = cfg?.provider || 'gemini';
+                const fb = cfg?.fallbackProvider || 'none';
+                const keys = cfg?.providerKeys?.[prov] || [];
+
+                setActiveProvider(prov);
+                setFallbackProvider(fb);
+                setSavedProviderKeys(cfg?.providerKeys || { gemini: [], groq: [], openrouter: [] });
+                if (fb !== 'none' && cfg?.providerKeys?.[fb]?.[0]) {
+                    setFallbackKey(cfg.providerKeys[fb][0]);
+                }
+
+                if (keys.length > 0) {
+                    setSetupKeys(keys);
+                    setIsSetup(true);
+                    fetchModels();
+                } else {
+                    setIsSetup(false);
+                }
+                return;
             }
+
+            if (window.electron?.getApiKeys) {
+                const keys = await window.electron.getApiKeys();
+                if (keys && keys.length > 0) {
+                    setSetupKeys(keys);
+                    setIsSetup(true);
+                    fetchModels();
+                } else {
+                    setIsSetup(false);
+                }
+                return;
+            }
+
+            setIsSetup(true);
+            fetchModels();
+        } catch (err) {
+            console.error('Failed to load configuration:', err);
+            setIsSetup(false);
+        } finally {
             setCheckingKey(false);
-        });
-    } else {
-        // Fallback for non-electron env (dev w/o electron)
-        setCheckingKey(false);
-        setIsSetup(true);
-        fetchModels();
-    }
+        }
+    };
+
+    initConfig();
   }, []);
 
   useEffect(() => {
@@ -511,28 +562,78 @@ function App() {
     }
   };
 
-  const handleClearKey = async () => {
-    let shouldClear = false;
-    if (window.electron && window.electron.showConfirm) {
-        shouldClear = await window.electron.showConfirm('Are you sure you want to reset the API Key?');
-    } else {
-        shouldClear = confirm('Are you sure you want to reset the API Key?');
+  const handleOpenSettings = async () => {
+    if (window.electron?.getProviderConfig) {
+        const cfg = await window.electron.getProviderConfig();
+        const prov = cfg?.provider || activeProvider || 'gemini';
+        const allKeys = cfg?.providerKeys || { gemini: [], groq: [], openrouter: [] };
+        setSavedProviderKeys(allKeys);
+        setActiveProvider(prov);
+        setFallbackProvider(cfg?.fallbackProvider || 'none');
+        setFallbackKey(cfg?.fallbackProvider && cfg.fallbackProvider !== 'none' ? (allKeys[cfg.fallbackProvider]?.[0] || '') : '');
+        setSetupKeys(allKeys[prov]?.length ? allKeys[prov] : ['']);
     }
+    setSetupError('');
+    setInvalidSlots([]);
+    setIsSetup(false);
+    window.electron?.resizeWindow?.(600, 500);
+    window.electron?.focusWindow?.();
+  };
 
-    if (shouldClear) {
-        if (window.electron && window.electron.clearApiKey) {
-            await window.electron.clearApiKey();
-            setIsSetup(false);
+  const handleClearAllKeys = async () => {
+    const msg = 'Clear all saved API keys across all providers?';
+    const shouldClear = window.electron?.showConfirm
+        ? await window.electron.showConfirm(msg)
+        : confirm(msg);
+    if (!shouldClear) return;
+
+    await window.electron?.clearApiKey?.();
+    setSavedProviderKeys({ gemini: [], groq: [], openrouter: [] });
+    setSetupKeys(['']);
+    setFallbackProvider('none');
+    setFallbackKey('');
+    setAvailableModels([]);
+    setSetupError('');
+    setInvalidSlots([]);
+    setIsSetup(false);
+    window.electron?.focusWindow?.();
+  };
+
+  const handleProviderChange = (nextProvider) => {
+    setSavedProviderKeys(prev => ({
+        ...prev,
+        [activeProvider]: setupKeys.filter(k => k && k.trim())
+    }));
+    setActiveProvider(nextProvider);
+    const nextKeys = savedProviderKeys[nextProvider];
+    setSetupKeys(nextKeys && nextKeys.length > 0 ? nextKeys : ['']);
+    setInvalidSlots([]);
+    setSetupError('');
+  };
+
+  const handleSwitchProvider = async (nextProvider) => {
+    if (!nextProvider || nextProvider === activeProvider) return;
+    if (!window.electron?.switchProvider) return;
+
+    const result = await window.electron.switchProvider(nextProvider);
+    if (result?.success) {
+        setActiveProvider(nextProvider);
+        setApiErrorType(result.apiErrorType || null);
+        if (Array.isArray(result.models) && result.models.length > 0) {
+            setAvailableModels(result.models);
+            const preferred = nextProvider === 'gemini'
+                ? (result.models.find(m => m.includes('1.5-flash')) || result.models[0])
+                : result.models[0];
+            setSelectedModel(preferred);
+        } else {
             setAvailableModels([]);
-            setSetupKeys(['']);
-            if (window.electron.focusWindow) {
-                await window.electron.focusWindow();
-            } else {
-                window.focus();
-            }
         }
     }
   };
+
+  const configuredProviders = ['gemini', 'groq', 'openrouter'].filter(
+    p => p === activeProvider || (savedProviderKeys[p] && savedProviderKeys[p].length > 0)
+  );
 
   const handleCapture = useCallback(async () => {
       if (window.electron && window.electron.captureScreen) {
@@ -686,6 +787,13 @@ function App() {
             setIsEncrypted={setIsEncrypted}
             invalidSlots={invalidSlots}
             isValidating={isValidating}
+            provider={activeProvider}
+            setProvider={handleProviderChange}
+            fallbackProvider={fallbackProvider}
+            setFallbackProvider={setFallbackProvider}
+            fallbackKey={fallbackKey}
+            setFallbackKey={setFallbackKey}
+            onClearAll={handleClearAllKeys}
         />
       );
   }
@@ -781,7 +889,7 @@ function App() {
               showHistory={showHistory}
               setShowHistory={setShowHistory}
               createNewSession={createNewSession}
-              handleClearKey={handleClearKey}
+              handleClearKey={handleOpenSettings}
               isFocusLocked={isFocusLocked}
               toggleGhostTyping={toggleGhostTyping}
               isGhostTyping={isGhostTyping}
@@ -819,6 +927,9 @@ function App() {
                         isCapturing={isCapturing}
                         onStop={handleStopGeneration}
                         apiErrorType={apiErrorType}
+                        activeProvider={activeProvider}
+                        configuredProviders={configuredProviders}
+                        onProviderChange={handleSwitchProvider}
                     />
                 </div>
 

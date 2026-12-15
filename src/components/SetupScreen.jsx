@@ -2,6 +2,24 @@ import React, { useRef, useEffect } from 'react';
 import { MinusIcon, XIcon, PlusIcon, TrashIcon } from './Icons';
 import ResizeHandle from './ResizeHandle';
 
+const PROVIDER_INFO = {
+    gemini: {
+        label: 'Gemini',
+        hint: 'Enter your Google Gemini API Keys. System will automatically rotate keys if quota is exceeded.',
+        keyUrl: 'https://aistudio.google.com/app/apikey'
+    },
+    groq: {
+        label: 'Groq',
+        hint: 'Enter your Groq API Keys (free tier). Supports fast chat, vision, compound-beta search, and Whisper audio.',
+        keyUrl: 'https://console.groq.com/keys'
+    },
+    openrouter: {
+        label: 'OpenRouter',
+        hint: 'Enter your OpenRouter API Keys. Uses :free models for chat, coding, and vision.',
+        keyUrl: 'https://openrouter.ai/keys'
+    }
+};
+
 const SetupScreen = ({ 
     setupKeys = [''], 
     setSetupKeys, 
@@ -10,7 +28,14 @@ const SetupScreen = ({
     isEncrypted,
     setIsEncrypted,
     invalidSlots = [],
-    isValidating = false
+    isValidating = false,
+    provider = 'gemini',
+    setProvider = () => {},
+    fallbackProvider = 'none',
+    setFallbackProvider = () => {},
+    fallbackKey = '',
+    setFallbackKey = () => {},
+    onClearAll
 }) => {
     const handleAddKey = () => {
         setSetupKeys([...setupKeys, '']);
@@ -82,7 +107,26 @@ const SetupScreen = ({
                     <h2 className="text-2xl font-bold mb-1 text-center bg-gradient-to-r from-emerald-400 to-emerald-600 bg-clip-text text-transparent">Zninja Setup</h2>
 
                 <div className="h-0.5 w-12 bg-emerald-500 mx-auto mb-3 rounded-full opacity-50" />
-                <p className="text-neutral-400 text-xs mb-4 text-center leading-relaxed">Enter your Google Gemini API Keys. System will automatically rotate keys if quota is exceeded.</p>
+                <p className="text-neutral-400 text-xs mb-3 text-center leading-relaxed">
+                    {(PROVIDER_INFO[provider] || PROVIDER_INFO.gemini).hint}
+                </p>
+
+                <div className="grid grid-cols-3 gap-1.5 mb-3 bg-neutral-900 p-1 rounded-lg border border-neutral-700" style={{ WebkitAppRegion: 'no-drag' }}>
+                    {Object.entries(PROVIDER_INFO).map(([id, info]) => (
+                        <button
+                            key={id}
+                            type="button"
+                            onClick={() => setProvider(id)}
+                            className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
+                                provider === id
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
+                            }`}
+                        >
+                            {info.label}
+                        </button>
+                    ))}
+                </div>
 
                 
                 <form onSubmit={onSave} style={{ WebkitAppRegion: 'no-drag' }} className="space-y-4">
@@ -122,6 +166,34 @@ const SetupScreen = ({
                         <PlusIcon size={12} /> Add Alternative Key
                     </button>
 
+                    <div className="pt-2 border-t border-neutral-700/70 space-y-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-[11px] text-neutral-400">Backup Fallback</span>
+                            <select
+                                value={fallbackProvider}
+                                onChange={(e) => setFallbackProvider(e.target.value)}
+                                className="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-[11px] text-neutral-200 focus:outline-none focus:border-emerald-500"
+                            >
+                                <option value="auto">Auto (All Saved Providers)</option>
+                                <option value="none">None</option>
+                                {Object.entries(PROVIDER_INFO)
+                                    .filter(([id]) => id !== provider)
+                                    .map(([id, info]) => (
+                                        <option key={id} value={id}>{info.label} Only</option>
+                                    ))}
+                            </select>
+                        </div>
+                        {fallbackProvider !== 'auto' && fallbackProvider !== 'none' && fallbackProvider !== provider && (
+                            <input
+                                type="password"
+                                value={fallbackKey}
+                                onChange={(e) => setFallbackKey(e.target.value)}
+                                placeholder={`${PROVIDER_INFO[fallbackProvider]?.label || ''} Backup API Key (optional if saved in tab)`}
+                                className="w-full bg-neutral-900 border border-neutral-600 focus:border-emerald-500 rounded px-3 py-2 text-xs focus:outline-none transition-colors"
+                            />
+                        )}
+                    </div>
+
                     {/* Encryption Toggle */}
                     <div className="pt-4 pb-2 border-t border-neutral-700 mt-4">
                         <div className="flex items-center justify-between mb-2">
@@ -158,8 +230,24 @@ const SetupScreen = ({
                         ) : 'Activate Runtime'}
                     </button>
                     
-                    <div className="text-center pt-2">
-                        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-[10px] text-blue-400 hover:underline hover:text-blue-300 opacity-70">Get Free API Key here &rarr;</a>
+                    <div className="flex items-center justify-between pt-2">
+                        <a
+                            href={(PROVIDER_INFO[provider] || PROVIDER_INFO.gemini).keyUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[10px] text-blue-400 hover:underline hover:text-blue-300 opacity-70"
+                        >
+                            Get Free API Key here &rarr;
+                        </a>
+                        {onClearAll && (
+                            <button
+                                type="button"
+                                onClick={onClearAll}
+                                className="text-[10px] text-neutral-500 hover:text-red-400 transition-colors"
+                            >
+                                Clear All Keys
+                            </button>
+                        )}
                     </div>
                 </form>
             </div>

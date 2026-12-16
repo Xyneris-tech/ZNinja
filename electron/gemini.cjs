@@ -1,4 +1,4 @@
-﻿const { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } = require("@google/generative-ai");
+const { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } = require("@google/generative-ai");
 const { getApiKeys, getSystemInstruction } = require('./config.cjs');
 
 let activeAbortController = null;
@@ -79,7 +79,7 @@ function isGreetingOnly(prompt, hasMedia) {
 
 function resolveSystemInstruction(workingMode, hasAudio = false) {
     if (hasAudio) {
-        return "You are an expert executive secretary. Your goal is to create accurate, professional Minutes of Meeting from audio recordings. Output strictly the minutes, no code analysis or complexity metrics.";
+        return "You are an accurate audio analyst. Summarize what was actually said in the recording, noting who is speaking (e.g. a single speaker/presenter vs. multiple speakers) based strictly on what is heard. If it is a monologue, news clip, or video, give a concise summary and key takeaways. Only use a Meeting Minutes / Action Items format if it is genuinely a meeting with tasks discussed. Never invent placeholder names, job titles, dates, decisions, or action items.";
     }
     if (workingMode && MODE_INSTRUCTIONS[workingMode]) {
         return MODE_INSTRUCTIONS[workingMode];
@@ -371,7 +371,7 @@ async function askGemini({ prompt, modelName, images, image, audioData, history 
                     if (audioData) {
                         const base64Data = audioData.split(',')[1];
                         const mimeType = audioData.split(';')[0].split(':')[1] || 'audio/webm';
-                        const textPrompt = prompt || 'Prepare professional Minutes of Meeting from this audio.';
+                        const textPrompt = prompt || 'Summarize what was actually said in this audio accurately, including who is speaking (single speaker or multiple speakers) and the key points. Do not invent participants, titles, or action items that were not mentioned.';
                         return activeModel.generateContent({
                             contents: [{ role: 'user', parts: [{ text: textPrompt }, { inlineData: { data: base64Data, mimeType } }] }],
                             generationConfig: genConfig,

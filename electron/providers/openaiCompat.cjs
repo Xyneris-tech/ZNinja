@@ -251,7 +251,7 @@ async function askOpenAICompat({ provider, keys, prompt, modelName, images, imag
                     if (cachedTranscript === null) {
                         cachedTranscript = await transcribeAudioWithGroq({ audioData, apiKey: keys[i], signal });
                     }
-                    finalPrompt = `${prompt || 'Prepare professional Minutes of Meeting from this transcript:'}\n\nTranscript:\n${cachedTranscript}`;
+                    finalPrompt = `${prompt || 'Summarize this audio transcript accurately. State whether it is a single speaker or multiple speakers based only on the transcript, and summarize the key points clearly. Only include Action Items or a Meeting Minutes format if it is genuinely a multi-person meeting with tasks discussed. Never invent fake participants, job titles, dates, placeholders, or action items.'}\n\nTranscript:\n${cachedTranscript}`;
                 }
 
                 const res = await fetch(`${preset.baseUrl}/chat/completions`, {

@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef, useEffect, memo } from 'react';
+import React, { useState, useRef, useEffect, memo } from 'react';
 import { MicIcon, StopCircleIcon, SaveIcon, PlayIcon, PauseIcon, VideoIcon, ChevronLeftIcon } from './Icons';
 import Tooltip from './ui/tooltip';
 
@@ -36,6 +36,7 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
     const [error, setError] = useState(null);
     const [reviewMode, setReviewMode] = useState(false);
     const [recordedBlob, setRecordedBlob] = useState(null);
+    const [audioOnlyBlob, setAudioOnlyBlob] = useState(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [mode, setMode] = useState('audio'); // 'audio' | 'video'
     const [isExpanded, setIsExpanded] = useState(false);
@@ -43,9 +44,11 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
     
     // Refs for cleanup
     const mediaRecorderRef = useRef(null);
+    const audioRecorderRef = useRef(null);
     const audioContextRef = useRef(null);
     const streamsRef = useRef([]);
     const chunksRef = useRef([]);
+    const audioChunksRef = useRef([]);
     const audioRef = useRef(null);
 
     useEffect(() => {
@@ -89,6 +92,8 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
         setMode(selectedMode); 
         setIsExpanded(false); // Collapse menu on start
         chunksRef.current = [];
+        audioChunksRef.current = [];
+        setAudioOnlyBlob(null);
 
         try {
             // 1. Get Sources from Electron
@@ -194,7 +199,30 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
                 }
             };
 
-            recorder.start(1000); 
+            recorder.start(1000);
+
+            // In video mode, also record an audio-only track so analysis sends lightweight audio instead of video frames
+            if (selectedMode === 'video' && mixedAudioTrack) {
+                const audioMime = 'audio/webm; codecs=opus';
+                const audioOptions = MediaRecorder.isTypeSupported(audioMime) ? { mimeType: audioMime } : {};
+                const audioOnlyStream = new MediaStream([mixedAudioTrack]);
+                const audioRec = new MediaRecorder(audioOnlyStream, audioOptions);
+                audioRecorderRef.current = audioRec;
+                audioRec.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) {
+                        audioChunksRef.current.push(e.data);
+                    }
+                };
+                audioRec.onstop = () => {
+                    const aBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+                    if (aBlob.size > 0) {
+                        setAudioOnlyBlob(aBlob);
+                    }
+                };
+                audioRec.start(1000);
+            } else {
+                audioRecorderRef.current = null;
+            }
 
         } catch (e) {
             console.error("Recording Start Error:", e);
@@ -205,6 +233,9 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
     };
 
     const stopRecording = () => {
+         if (audioRecorderRef.current && audioRecorderRef.current.state !== 'inactive') {
+            audioRecorderRef.current.stop();
+        }
          if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
             mediaRecorderRef.current.stop();
             stopRecordingAndCleanup();
@@ -219,16 +250,21 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
         }
         setReviewMode(false);
         setRecordedBlob(null);
+        setAudioOnlyBlob(null);
         setIsPlaying(false);
     };
 
     const handleTranscribe = () => {
-        if (!recordedBlob) return;
+        const blobToAnalyze = (mode === 'video' && audioOnlyBlob) ? audioOnlyBlob : recordedBlob;
+        if (!blobToAnalyze) return;
+        if (audioRef.current && isPlaying) {
+            audioRef.current.pause();
+            setIsPlaying(false);
+        }
         const reader = new FileReader();
-        reader.readAsDataURL(recordedBlob);
+        reader.readAsDataURL(blobToAnalyze);
         reader.onloadend = () => {
             onRecordingComplete(reader.result);
-            handleDiscard(); 
         };
     };
 
@@ -291,7 +327,7 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
              return (
                 <div className="flex flex-col gap-2 bg-neutral-800 p-2 absolute bottom-36 right-4 rounded-lg border border-neutral-600 shadow-xl z-50">
                     {previewUrl && <video src={previewUrl} controls className="w-52 rounded bg-black" />}
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                         <button 
                             onClick={handleSave}
                             className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white text-xs rounded flex items-center gap-1"
@@ -299,9 +335,14 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
                            <SaveIcon className="w-3 h-3"/> Save
                         </button>
                         <button 
+                            onClick={handleTranscribe}
+                            className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs rounded"
+                        >
+                            Analyze
+                        </button>
+                        <button 
                             onClick={handleDiscard}
                             className="p-1 hover:text-red-400 text-neutral-300"
-                           
                         >
                             <StopCircleIcon className="w-4 h-4" />
                         </button>

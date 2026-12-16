@@ -191,7 +191,7 @@ function App() {
             if (window.electron?.getProviderConfig) {
                 const cfg = await window.electron.getProviderConfig();
                 const prov = cfg?.provider || 'gemini';
-                const fb = cfg?.fallbackProvider || 'none';
+                const fb = cfg?.fallbackProvider || 'auto';
                 const keys = cfg?.providerKeys?.[prov] || [];
 
                 setActiveProvider(prov);
@@ -558,7 +558,7 @@ function App() {
         const allKeys = cfg?.providerKeys || { gemini: [], groq: [], openrouter: [] };
         setSavedProviderKeys(allKeys);
         setActiveProvider(prov);
-        setFallbackProvider(cfg?.fallbackProvider || 'none');
+        setFallbackProvider(cfg?.fallbackProvider || 'auto');
         setFallbackKey(cfg?.fallbackProvider && cfg.fallbackProvider !== 'none' ? (allKeys[cfg.fallbackProvider]?.[0] || '') : '');
         setSetupKeys(allKeys[prov]?.length ? allKeys[prov] : ['']);
     }
@@ -579,7 +579,7 @@ function App() {
     await window.electron?.clearApiKey?.();
     setSavedProviderKeys({ gemini: [], groq: [], openrouter: [] });
     setSetupKeys(['']);
-    setFallbackProvider('none');
+    setFallbackProvider('auto');
     setFallbackKey('');
     setAvailableModels([]);
     setSetupError('');

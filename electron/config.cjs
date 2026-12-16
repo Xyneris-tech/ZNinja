@@ -1,4 +1,4 @@
-﻿const fs = require('fs');
+const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
 
@@ -81,7 +81,7 @@ function getProviderConfig() {
         console.error("Error reading provider config:", e);
         return {
             provider: 'gemini',
-            fallbackProvider: 'none',
+            fallbackProvider: 'auto',
             providerKeys: { gemini: process.env.VITE_GEMINI ? [process.env.VITE_GEMINI] : [], groq: [], openrouter: [] },
             isEncrypted: false
         };
@@ -150,7 +150,7 @@ function saveApiKey(payload) {
         const keys = Array.isArray(payload.keys) ? payload.keys : (payload.key ? [payload.key] : []);
         return saveProviderConfig({
             provider: payload.provider || 'gemini',
-            fallbackProvider: payload.fallbackProvider || 'none',
+            fallbackProvider: payload.fallbackProvider || 'auto',
             keys,
             fallbackKeys: payload.fallbackKeys || [],
             encrypted: payload.encrypted !== undefined ? payload.encrypted : false,

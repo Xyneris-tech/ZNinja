@@ -31,7 +31,7 @@ const SetupScreen = ({
     isValidating = false,
     provider = 'gemini',
     setProvider = () => {},
-    fallbackProvider = 'none',
+    fallbackProvider = 'auto',
     setFallbackProvider = () => {},
     fallbackKey = '',
     setFallbackKey = () => {},

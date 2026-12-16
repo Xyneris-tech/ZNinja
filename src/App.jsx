@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import SetupScreen from './components/SetupScreen';
 import TitleBar from './components/TitleBar';
 import ChatHistorySidebar from './components/ChatHistorySidebar';
@@ -116,20 +116,14 @@ function App() {
                 setSelectedModel(flashModel || result.models[0]);
             }
           } else {
-             // Fallback if API returns empty list
-             console.warn("API returned no allowed models, using defaults.");
-             const fallbacks = ['gemini-2.5-flash', 'gemini-1.5-pro', 'gemini-3.1-pro'];
-             setAvailableModels(fallbacks); 
-             setApiErrorType('invalid_key'); // default assumption on full fail
-             if (!fallbacks.includes(selectedModel)) setSelectedModel(fallbacks[0]);
+             console.warn("API returned no allowed models.");
+             setAvailableModels([]);
+             setApiErrorType(result?.apiErrorType || 'invalid_key');
           }
         })
         .catch(err => {
             console.error("Failed to fetch models:", err);
-             // Fallback on error
-             const fallbacks = ['gemini-1.5-flash', 'gemini-1.5-pro'];
-             setAvailableModels(fallbacks);
-             if (!fallbacks.includes(selectedModel)) setSelectedModel(fallbacks[0]);
+            setAvailableModels([]);
         });
     }
     loadSessions();

@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import { createPortal } from "react-dom";
 // @ts-ignore
 import MeetingRecorder from "../MeetingRecorder";
@@ -712,8 +712,8 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
         />
 
         {/* Bottom Actions Row */}
-        <div className="flex items-center justify-between mt-2 pt-1 border-t border-[#333333]/10 px-1 sm:px-2">
-          <PromptInputActions>
+        <div className="flex items-center justify-between gap-2 mt-2 pt-1 border-t border-[#333333]/10 px-1 sm:px-2">
+          <PromptInputActions className="shrink-0">
             <PromptInputAction tooltip="Upload Image/Audio">
               <Button
                 type="button"
@@ -807,20 +807,20 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
             )}
           </PromptInputActions>
 
-          <div className="flex items-center gap-2 relative">
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2 relative min-w-0 flex-1">
             {/* Provider Dropdown */}
             {configuredProviders.length > 1 && (
-              <div className="relative">
+              <div className="relative shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setShowProviderMenu(!showProviderMenu);
                     setShowModelMenu(false);
                   }}
-                  className="bg-neutral-800/60 hover:bg-neutral-700/80 text-[11px] text-neutral-300 px-2.5 py-1 rounded-md border border-white/5 flex items-center gap-1.5 transition-all duration-200 font-mono"
+                  className="bg-neutral-800/60 hover:bg-neutral-700/80 text-[11px] text-neutral-300 px-2.5 py-1 rounded-md border border-white/5 flex items-center gap-1.5 transition-all duration-200 font-mono whitespace-nowrap shrink-0"
                 >
                   <span>{caps.label}</span>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-300 ${showProviderMenu ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9"></polyline></svg>
+                  <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 transition-transform duration-300 ${showProviderMenu ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </button>
 
                 {showProviderMenu && (
@@ -853,16 +853,18 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
 
             {/* Model Dropdown */}
             {availableModels.length > 0 && (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowModelMenu(!showModelMenu)}
-                  className="bg-neutral-800/60 hover:bg-neutral-700/80 text-[11px] text-neutral-300 px-2.5 py-1 rounded-md border border-white/5 flex items-center gap-1.5 transition-all duration-200 font-mono disabled:opacity-50 disabled:pointer-events-none"
-                  disabled={disabled}
-                >
-                  <span>{selectedModel.split('/').pop()}</span>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-300 ${showModelMenu ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9"></polyline></svg>
-                </button>
+              <div className="relative min-w-0">
+                <PromptInputAction tooltip={showModelMenu ? null : selectedModel}>
+                  <button
+                    type="button"
+                    onClick={() => setShowModelMenu(!showModelMenu)}
+                    className="bg-neutral-800/60 hover:bg-neutral-700/80 text-[11px] text-neutral-300 px-2.5 py-1 rounded-md border border-white/5 flex items-center gap-1.5 transition-all duration-200 font-mono whitespace-nowrap max-w-[110px] sm:max-w-[180px] disabled:opacity-50 disabled:pointer-events-none"
+                    disabled={disabled}
+                  >
+                    <span className="truncate">{selectedModel.split('/').pop().replace(/:free$/, '')}</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 transition-transform duration-300 ${showModelMenu ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9"></polyline></svg>
+                  </button>
+                </PromptInputAction>
 
                 {showModelMenu && (
                   <>
@@ -893,7 +895,7 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="rounded-full h-[34px] w-[34px] active:scale-95 transition-all border-2 border-rose-500/30  hover:bg-rose-500/25 flex items-center justify-center "
+                  className="rounded-full h-[34px] w-[34px] shrink-0 active:scale-95 transition-all border-2 border-rose-500/30  hover:bg-rose-500/25 flex items-center justify-center "
                   onClick={onStop}
                 >
                   <div className="w-2.5 h-2.5 bg-rose-500 rounded-sm" />
@@ -906,7 +908,7 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
                   variant="default"
                   size="icon"
                   className={cn(
-                    "rounded-full shadow-lg h-[34px] w-[34px] active:scale-95 transition-all",
+                    "rounded-full shadow-lg h-[34px] w-[34px] shrink-0 active:scale-95 transition-all",
                     hasContent && !disabled
                       ? "bg-white text-black hover:bg-white/90"
                       : "bg-[#2E3033] text-gray-500 cursor-not-allowed"

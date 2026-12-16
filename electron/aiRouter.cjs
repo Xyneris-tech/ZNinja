@@ -77,6 +77,7 @@ function streamWithProvider(p, payload, providerKeys, callbacks) {
 async function streamAI(payload, callbacks) {
     const { provider, fallbackProvider, providerKeys } = config.getProviderConfig();
     const chain = [provider, ...getFallbackChain(provider, fallbackProvider, providerKeys)];
+    let primaryError = null;
 
     for (let idx = 0; idx < chain.length; idx++) {
         const p = chain[idx];
@@ -93,10 +94,14 @@ async function streamAI(payload, callbacks) {
             onError: (err) => {
                 const userStopped = String(err).toLowerCase().includes('stopped by user');
                 if (!isLast && !streamedAnyChunk && !userStopped) {
+                    if (idx === 0) primaryError = err;
                     console.warn(`${p} stream failed (${err}); falling back to ${chain[idx + 1]}`);
                     shouldFallback = true;
                 } else {
-                    callbacks.onError?.(err);
+                    const combinedErr = primaryError && idx > 0
+                        ? `${primaryError} | Fallback (${p}): ${err}`
+                        : err;
+                    callbacks.onError?.(combinedErr);
                 }
             }
         });

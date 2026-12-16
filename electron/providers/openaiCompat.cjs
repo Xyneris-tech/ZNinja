@@ -2,16 +2,6 @@ const PROVIDER_PRESETS = {
     groq: {
         label: 'Groq',
         baseUrl: 'https://api.groq.com/openai/v1',
-        defaultModels: [
-            'llama-3.3-70b-versatile',
-            'meta-llama/llama-4-scout-17b-16e-instruct',
-            'compound-beta',
-            'qwen/qwen3-32b'
-        ],
-        visionModels: [
-            'meta-llama/llama-4-scout-17b-16e-instruct',
-            'meta-llama/llama-4-maverick-17b-128e-instruct'
-        ],
         searchModel: 'compound-beta',
         whisperModel: 'whisper-large-v3-turbo',
         extraHeaders: {}
@@ -19,15 +9,6 @@ const PROVIDER_PRESETS = {
     openrouter: {
         label: 'OpenRouter',
         baseUrl: 'https://openrouter.ai/api/v1',
-        defaultModels: [
-            'meta-llama/llama-3.3-70b-instruct:free',
-            'qwen/qwen3-coder:free',
-            'google/gemma-3-27b-it:free'
-        ],
-        visionModels: [
-            'google/gemma-3-27b-it:free',
-            'meta-llama/llama-3.2-11b-vision-instruct:free'
-        ],
         searchModel: null,
         whisperModel: null,
         extraHeaders: {
@@ -36,6 +17,27 @@ const PROVIDER_PRESETS = {
         }
     }
 };
+
+const providerModelCache = new Map();
+
+function isVisionModelEntry(modelEntry) {
+    if (!modelEntry) return false;
+    const id = typeof modelEntry === 'string' ? modelEntry : modelEntry.id;
+    const arch = typeof modelEntry === 'object' ? modelEntry.architecture : null;
+    if (arch) {
+        if (Array.isArray(arch.input_modalities) && arch.input_modalities.includes('image')) {
+            return true;
+        }
+        if (typeof arch.modality === 'string' && arch.modality.toLowerCase().includes('image')) {
+            return true;
+        }
+        // If OpenRouter explicitly reports input_modalities without 'image', it is text-only
+        if (Array.isArray(arch.input_modalities) && !arch.input_modalities.includes('image')) {
+            return false;
+        }
+    }
+    return Boolean(id && /vision|llama-4|[-_/]vl\b|pixtral|llava|gemma-3|gemini/i.test(id));
+}
 
 function getPreset(provider) {
     const preset = PROVIDER_PRESETS[provider];
@@ -53,24 +55,28 @@ function buildHeaders(apiKey, preset) {
 
 function filterModels(provider, rawModels) {
     const active = (rawModels || []).filter(m => m && m.id && m.active !== false);
-    const ids = active.map(m => m.id);
+    let filtered = active;
     if (provider === 'openrouter') {
-        return ids.filter(id => id.endsWith(':free'));
+        filtered = active.filter(m => m.id.endsWith(':free'));
+    } else {
+        const excluded = ['whisper', 'tts', 'guard', 'orpheus', 'playai'];
+        filtered = active.filter(m => !excluded.some(word => m.id.toLowerCase().includes(word)));
+        filtered.sort((a, b) => (a.id === 'llama-3.3-70b-versatile' ? -1 : b.id === 'llama-3.3-70b-versatile' ? 1 : 0));
     }
-    const excluded = ['whisper', 'tts', 'guard', 'orpheus', 'playai'];
-    const chat = ids.filter(id => !excluded.some(word => id.toLowerCase().includes(word)));
-    chat.sort((a, b) => (a === 'llama-3.3-70b-versatile' ? -1 : b === 'llama-3.3-70b-versatile' ? 1 : 0));
-    return chat;
+    const ids = filtered.map(m => m.id);
+    const visionIds = filtered.filter(isVisionModelEntry).map(m => m.id);
+    return { ids, visionIds };
 }
 
 async function listProviderModels(provider, keys) {
     const preset = getPreset(provider);
     if (!keys || keys.length === 0) {
-        return { success: false, models: [], invalidIndices: [], apiErrorType: 'no_key' };
+        return { success: false, models: [], visionModels: [], invalidIndices: [], apiErrorType: 'no_key' };
     }
 
     const invalidIndices = [];
     let discoveredModels = [];
+    let discoveredVisionModels = [];
     let sawEmptyModelList = false;
 
     for (let i = 0; i < keys.length; i++) {
@@ -80,11 +86,12 @@ async function listProviderModels(provider, keys) {
             });
             if (res.ok) {
                 const json = await res.json();
-                const filtered = filterModels(provider, json.data);
-                console.log(`${preset.label} /models key #${i + 1}: ${json.data?.length ?? 0} total, ${filtered.length} usable`);
-                if (filtered.length > 0 && discoveredModels.length === 0) {
-                    discoveredModels = filtered;
-                } else if (filtered.length === 0) {
+                const { ids, visionIds } = filterModels(provider, json.data);
+                console.log(`${preset.label} /models key #${i + 1}: ${json.data?.length ?? 0} total, ${ids.length} usable, ${visionIds.length} vision`);
+                if (ids.length > 0 && discoveredModels.length === 0) {
+                    discoveredModels = ids;
+                    discoveredVisionModels = visionIds;
+                } else if (ids.length === 0) {
                     sawEmptyModelList = true;
                 }
             } else if (res.status === 401 || res.status === 403) {
@@ -98,21 +105,46 @@ async function listProviderModels(provider, keys) {
     }
 
     if (invalidIndices.length === keys.length) {
-        return { success: false, models: [], invalidIndices, apiErrorType: 'invalid_key' };
+        return { success: false, models: [], visionModels: [], invalidIndices, apiErrorType: 'invalid_key' };
     }
 
-    if (discoveredModels.length === 0 && sawEmptyModelList) {
+    if (discoveredModels.length === 0) {
         return {
             success: false,
             models: [],
+            visionModels: [],
             invalidIndices,
-            apiErrorType: 'no_models_enabled',
-            error: `No active chat models are enabled for your ${preset.label} API key. Enable models in ${preset.label} Console -> Limits / Model Permissions.`
+            apiErrorType: sawEmptyModelList ? 'no_models_enabled' : 'fetch_failed',
+            error: sawEmptyModelList
+                ? `No active chat models are enabled for your ${preset.label} API key. Enable models in ${preset.label} Console -> Limits / Model Permissions.`
+                : `Failed to fetch available models from ${preset.label}.`
         };
     }
 
-    const models = discoveredModels.length > 0 ? discoveredModels : preset.defaultModels;
-    return { success: true, models, invalidIndices, apiErrorType: null };
+    providerModelCache.set(provider, {
+        models: discoveredModels,
+        visionModels: discoveredVisionModels,
+        fetchedAt: Date.now()
+    });
+    return { success: true, models: discoveredModels, visionModels: discoveredVisionModels, invalidIndices, apiErrorType: null };
+}
+
+async function ensureProviderModels(provider, keys, availableModels = []) {
+    const cached = providerModelCache.get(provider);
+    if (cached) {
+        return cached;
+    }
+    if (keys && keys.length > 0) {
+        const res = await listProviderModels(provider, keys);
+        if (res.success) {
+            return { models: res.models, visionModels: res.visionModels };
+        }
+    }
+    const cleanAvailable = (availableModels || []).filter(m => m && !m.includes('gemini-'));
+    return {
+        models: cleanAvailable,
+        visionModels: cleanAvailable.filter(m => isVisionModelEntry(m))
+    };
 }
 
 function buildMessages({ prompt, images = [], history = [], systemInstruction }) {
@@ -141,18 +173,18 @@ function buildMessages({ prompt, images = [], history = [], systemInstruction })
     return messages;
 }
 
-function resolveModel(provider, requestedModel, hasImages, workingMode) {
+function resolveModel(provider, requestedModel, hasImages, workingMode, liveModels = [], visionPool = []) {
     const preset = getPreset(provider);
     if (hasImages) {
-        const isVision = preset.visionModels.some(v => requestedModel === v) ||
-            (requestedModel && /vision|gemma-3|llama-4|vl/i.test(requestedModel));
-        return isVision ? requestedModel : preset.visionModels[0];
+        const isVision = visionPool.includes(requestedModel) || isVisionModelEntry(requestedModel);
+        if (isVision) return requestedModel;
+        return visionPool[0] || null;
     }
     if (workingMode === 'search' && preset.searchModel) {
         return preset.searchModel;
     }
     if (!requestedModel || requestedModel === 'zninja-auto-smart' || requestedModel.includes('gemini-')) {
-        return preset.defaultModels[0];
+        return liveModels[0] || null;
     }
     return requestedModel;
 }
@@ -195,7 +227,18 @@ async function askOpenAICompat({ provider, keys, prompt, modelName, images, imag
     }
 
     const allImages = Array.isArray(images) && images.length > 0 ? images.filter(Boolean) : (image ? [image] : []);
-    const modelsToTry = buildModelsToTry(provider, modelName, allImages.length > 0, workingMode, availableModels);
+    const hasImages = allImages.length > 0;
+    const isAuto = !modelName || modelName === 'zninja-auto-smart' || modelName.includes('gemini-');
+    const live = (hasImages || isAuto) ? await ensureProviderModels(provider, keys, availableModels) : { models: [], visionModels: [] };
+    const modelsToTry = buildModelsToTry(provider, modelName, hasImages, workingMode, live.models, live.visionModels);
+    if (modelsToTry.length === 0) {
+        return {
+            success: false,
+            error: hasImages
+                ? `No vision-capable models found for ${preset.label}.`
+                : `No available models found for ${preset.label}.`
+        };
+    }
 
     let lastError = 'All keys failed.';
     let cachedTranscript = null;
@@ -239,18 +282,20 @@ async function askOpenAICompat({ provider, keys, prompt, modelName, images, imag
     return { success: false, error: lastError };
 }
 
-function buildModelsToTry(provider, modelName, hasImages, workingMode, availableModels = []) {
-    const preset = getPreset(provider);
+function buildModelsToTry(provider, modelName, hasImages, workingMode, liveModels = [], visionPool = []) {
     const isAuto = !modelName || modelName === 'zninja-auto-smart' || modelName.includes('gemini-');
-    const primaryModel = resolveModel(provider, modelName, hasImages, workingMode);
+    const primaryModel = resolveModel(provider, modelName, hasImages, workingMode, liveModels, visionPool);
 
-    if (!isAuto) {
-        return [primaryModel];
+    if (hasImages) {
+        return [...new Set([primaryModel, ...visionPool].filter(Boolean))];
     }
 
-    const pool = (availableModels || []).filter(m => m && !m.includes('gemini-'));
-    const fallbackPool = hasImages ? preset.visionModels : (pool.length > 0 ? pool.slice(0, 3) : preset.defaultModels);
-    return [...new Set([primaryModel, ...fallbackPool])];
+    if (!isAuto) {
+        return [primaryModel].filter(Boolean);
+    }
+
+    const fallbackPool = (liveModels || []).slice(0, 3);
+    return [...new Set([primaryModel, ...fallbackPool].filter(Boolean))];
 }
 
 async function streamOpenAICompat({ provider, keys, prompt, modelName, images, image, history = [], systemInstruction, workingMode, availableModels = [] }, callbacks, signal) {
@@ -261,7 +306,18 @@ async function streamOpenAICompat({ provider, keys, prompt, modelName, images, i
     }
 
     const allImages = Array.isArray(images) && images.length > 0 ? images.filter(Boolean) : (image ? [image] : []);
-    const modelsToTry = buildModelsToTry(provider, modelName, allImages.length > 0, workingMode, availableModels);
+    const hasImages = allImages.length > 0;
+    const isAuto = !modelName || modelName === 'zninja-auto-smart' || modelName.includes('gemini-');
+    const live = (hasImages || isAuto) ? await ensureProviderModels(provider, keys, availableModels) : { models: [], visionModels: [] };
+    const modelsToTry = buildModelsToTry(provider, modelName, hasImages, workingMode, live.models, live.visionModels);
+    if (modelsToTry.length === 0) {
+        callbacks.onError?.(
+            hasImages
+                ? `No vision-capable models found for ${preset.label}.`
+                : `No available models found for ${preset.label}.`
+        );
+        return false;
+    }
     const messages = buildMessages({ prompt, images: allImages, history, systemInstruction });
 
     let lastError = `All ${preset.label} API keys failed. Please check your key or quota.`;

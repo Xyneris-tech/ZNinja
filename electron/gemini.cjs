@@ -97,10 +97,16 @@ function isToolUnsupportedError(error) {
     return msg.includes('tool') || msg.includes('grounding') || msg.includes('invalid_argument') || msg.includes('unsupported');
 }
 
-function buildGenConfig(modelId) {
+function buildGenConfig(modelId, reasoningEffort) {
     const config = { maxOutputTokens: 65536 };
     if (modelId.includes('thinking') || modelId.includes('gemini-3')) {
-        config.thinkingConfig = { includeThoughts: true, thinkingLevel: "HIGH" };
+        const levelMap = { Low: 'LOW', Medium: 'MEDIUM', High: 'HIGH', Max: 'HIGH' };
+        const thinkingLevel = levelMap[reasoningEffort] || 'HIGH';
+        config.thinkingConfig = { includeThoughts: true, thinkingLevel };
+    } else if (modelId.includes('gemini-2.5')) {
+        const budgetMap = { Low: 1024, Medium: 8192, High: 16384, Max: 24576 };
+        const thinkingBudget = budgetMap[reasoningEffort] || 16384;
+        config.thinkingConfig = { includeThoughts: true, thinkingBudget };
     }
     return config;
 }
@@ -322,7 +328,7 @@ async function runDeepResearch({ prompt, modelId, apiKey, systemInstruction, onP
     throw new Error("Deep Research task timed out. Please check again later or try a shorter query.");
 }
 
-async function askGemini({ prompt, modelName, images, image, audioData, history = [], workingMode }) {
+async function askGemini({ prompt, modelName, images, image, audioData, history = [], workingMode, reasoningEffort }) {
     const allImages = images || (image ? [image] : []);
     const hasMedia = allImages.length > 0 || Boolean(audioData);
     if (isGreetingOnly(prompt, hasMedia)) {
@@ -366,7 +372,7 @@ async function askGemini({ prompt, modelName, images, image, audioData, history 
                     modelOptions.tools = [{ googleSearch: {} }];
                 }
 
-                const genConfig = buildGenConfig(modelId);
+                const genConfig = buildGenConfig(modelId, reasoningEffort);
                 const result = await executeWithToolFallback(genAI, modelOptions, (activeModel) => {
                     if (audioData) {
                         const base64Data = audioData.split(',')[1];
@@ -432,7 +438,7 @@ async function askGemini({ prompt, modelName, images, image, audioData, history 
     return { success: false, error: "All API Keys and model fallbacks exhausted. Please check your network or quota." };
 }
 
-async function streamGemini({ prompt, modelName, images, image, history = [], workingMode }, callbacks) {
+async function streamGemini({ prompt, modelName, images, image, history = [], workingMode, reasoningEffort }, callbacks) {
     const allImages = images || (image ? [image] : []);
     if (isGreetingOnly(prompt, allImages.length > 0)) {
         callbacks.onChunk?.({ text: "hey, how can i help you?" });
@@ -507,7 +513,7 @@ async function streamGemini({ prompt, modelName, images, image, history = [], wo
                     modelOptions.tools = [{ googleSearch: {} }];
                 }
 
-                const genConfig = buildGenConfig(modelId);
+                const genConfig = buildGenConfig(modelId, reasoningEffort);
                 const resultStream = await executeWithToolFallback(genAI, modelOptions, (activeModel) => {
                     if (allImages.length > 0) {
                         return activeModel.generateContentStream({

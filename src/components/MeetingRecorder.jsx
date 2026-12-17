@@ -1,6 +1,23 @@
 import React, { useState, useRef, useEffect, memo } from 'react';
-import { MicIcon, StopCircleIcon, SaveIcon, PlayIcon, PauseIcon, VideoIcon, ChevronLeftIcon } from './Icons';
+import { MicIcon, StopCircleIcon, SaveIcon, PlayIcon, PauseIcon, VideoIcon } from './Icons';
 import Tooltip from './ui/tooltip';
+
+const RecordTriggerIcon = ({ className = "h-[18px] w-[18px]" }) => (
+    <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+        aria-hidden="true"
+    >
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none" />
+    </svg>
+);
 
 // Extracted Timer Component to prevent parent re-renders
 const RecordingTimer = memo(({ isRecording }) => {
@@ -27,10 +44,11 @@ const RecordingTimer = memo(({ isRecording }) => {
 
     if (!isRecording) return null;
 
-    return <span className="text-xs text-red-200 font-mono w-10">{formatTime(time)}</span>;
+    return <span className="text-xs text-neutral-200 font-mono tabular-nums">{formatTime(time)}</span>;
 });
 
 const MeetingRecorder = ({ onRecordingComplete }) => {
+    const [isPreparing, setIsPreparing] = useState(false);
     const [isRecording, setIsRecording] = useState(false);
     // Removed recordingTime state from here to prevent re-renders
     const [error, setError] = useState(null);
@@ -50,6 +68,7 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
     const chunksRef = useRef([]);
     const audioChunksRef = useRef([]);
     const audioRef = useRef(null);
+    const cancelledStartRef = useRef(false);
 
     useEffect(() => {
         if (!recordedBlob || mode !== 'video') {
@@ -88,8 +107,10 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
 
     const startRecording = async (selectedMode) => {
         setError(null);
-        setIsRecording(true);
-        setMode(selectedMode); 
+        cancelledStartRef.current = false;
+        setIsPreparing(true);
+        setIsRecording(false);
+        setMode(selectedMode);
         setIsExpanded(false); // Collapse menu on start
         chunksRef.current = [];
         audioChunksRef.current = [];
@@ -106,14 +127,14 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
                 await window.electron.requestMicPermission();
             }
 
-            // 2. Get Streams
-            let desktopStream = null;
-            if (window.electron.platform === 'darwin') {
-                desktopStream = await navigator.mediaDevices.getDisplayMedia({
-                    video: true,
-                    audio: true
-                });
-            } else {
+            // 2. Get Desktop + Mic Streams in parallel to minimize startup delay
+            const getDesktopStream = async () => {
+                if (window.electron.platform === 'darwin') {
+                    return navigator.mediaDevices.getDisplayMedia({
+                        video: true,
+                        audio: true
+                    });
+                }
                 const response = await window.electron.getAudioSources();
                 if (!response.success) throw new Error(response.error);
 
@@ -121,7 +142,7 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
                 const sourceId = response.sources[0]?.id;
                 if (!sourceId) throw new Error("No screen source found for audio");
 
-                desktopStream = await navigator.mediaDevices.getUserMedia({
+                return navigator.mediaDevices.getUserMedia({
                     audio: {
                         mandatory: {
                             chromeMediaSource: 'desktop',
@@ -135,9 +156,18 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
                         }
                     }
                 });
-            }
+            };
 
-            const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const [desktopStream, micStream] = await Promise.all([
+                getDesktopStream(),
+                navigator.mediaDevices.getUserMedia({ audio: true })
+            ]);
+
+            if (cancelledStartRef.current) {
+                [desktopStream, micStream].filter(Boolean).forEach(s => s.getTracks().forEach(t => t.stop()));
+                setIsPreparing(false);
+                return;
+            }
 
             streamsRef.current = [desktopStream, micStream].filter(Boolean);
 
@@ -199,7 +229,12 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
                 }
             };
 
-            recorder.start(1000);
+            recorder.onstart = () => {
+                setIsPreparing(false);
+                setIsRecording(true);
+            };
+
+            recorder.start(250);
 
             // In video mode, also record an audio-only track so analysis sends lightweight audio instead of video frames
             if (selectedMode === 'video' && mixedAudioTrack) {
@@ -219,7 +254,7 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
                         setAudioOnlyBlob(aBlob);
                     }
                 };
-                audioRec.start(1000);
+                audioRec.start(250);
             } else {
                 audioRecorderRef.current = null;
             }
@@ -228,11 +263,18 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
             console.error("Recording Start Error:", e);
             setError("Failed to start recording: " + e.message);
             stopRecordingAndCleanup();
+            setIsPreparing(false);
             setIsRecording(false);
         }
     };
 
     const stopRecording = () => {
+        if (isPreparing) {
+            cancelledStartRef.current = true;
+            setIsPreparing(false);
+            stopRecordingAndCleanup();
+            return;
+        }
          if (audioRecorderRef.current && audioRecorderRef.current.state !== 'inactive') {
             audioRecorderRef.current.stop();
         }
@@ -391,49 +433,90 @@ const MeetingRecorder = ({ onRecordingComplete }) => {
                 </span>
             )}
             
-            {isRecording ? (
-                <div className="flex items-center translate-y-1 gap-2 bg-red-900/30 border border-red-500/50 rounded-full pl-3 pr-1 py-1 animate-pulse z-50">
+            {isPreparing ? (
+                <Tooltip content="Starting recording (click to cancel)">
+                    <button
+                        type="button"
+                        onClick={stopRecording}
+                        className="h-8 w-8 rounded-full hover:bg-white/10 text-neutral-300 flex items-center justify-center transition-colors"
+                        aria-label="Starting recording, click to cancel"
+                    >
+                        <div className="w-[16px] h-[16px] border-2 border-neutral-300 border-t-transparent rounded-full animate-spin" />
+                    </button>
+                </Tooltip>
+            ) : isRecording ? (
+                <div className="flex items-center gap-1.5 h-8 px-1 z-50">
+                    <div className="flex items-center gap-[2px] h-4" aria-hidden="true">
+                        <span className="w-[2px] h-2 bg-red-400/90 rounded-full animate-pulse" style={{ animationDelay: '0ms', animationDuration: '800ms' }} />
+                        <span className="w-[2px] h-3.5 bg-red-400 rounded-full animate-pulse" style={{ animationDelay: '180ms', animationDuration: '800ms' }} />
+                        <span className="w-[2px] h-2.5 bg-red-400/90 rounded-full animate-pulse" style={{ animationDelay: '360ms', animationDuration: '800ms' }} />
+                        <span className="w-[2px] h-3 bg-red-400 rounded-full animate-pulse" style={{ animationDelay: '540ms', animationDuration: '800ms' }} />
+                    </div>
                     <RecordingTimer isRecording={isRecording} />
                     <Tooltip content="Stop Recording">
-                        <button 
+                        <button
+                            type="button"
                             onClick={stopRecording}
-                            className="p-1 rounded-full bg-red-600 hover:bg-red-500 text-white transition-colors"
+                            className="h-6 w-6 rounded-md hover:bg-white/10 text-red-400 hover:text-red-300 flex items-center justify-center transition-colors"
+                            aria-label="Stop Recording"
                         >
-                            <StopCircleIcon />
+                            <span className="w-2.5 h-2.5 bg-current rounded-[2px]" />
                         </button>
                     </Tooltip>
                 </div>
             ) : (
-                <div className="flex items-center bg-neutral-800/50 rounded-full border border-neutral-700/50 overflow-hidden transition-all translate-y-[2px] translate-x-1 duration-300"
-                     style={{ maxWidth: isExpanded ? '120px' : '27px' }}
-                >
-                    <div className={`flex items-center gap-1 px-1 transition-opacity duration-200 ${isExpanded ? 'opacity-100' : 'opacity-0 w-[0px] '}`}>
-                        <Tooltip content="Record Audio" disabled={!isExpanded}>
-                            <button
-                                onClick={() => startRecording('audio')}
-                                className="p-1.5 hover:text-emerald-400 text-neutral-400 transition-colors"
-                            >
-                                <MicIcon />
-                            </button>
-                        </Tooltip>
-                        <Tooltip content="Record Screen" disabled={!isExpanded}>
-                            <button
-                                onClick={() => startRecording('video')}
-                                className="p-1.5 hover:text-emerald-400 text-neutral-400 transition-colors"
-                            >
-                                <VideoIcon />
-                            </button>
-                        </Tooltip>
-                    </div>
-
-                    <Tooltip content={isExpanded ? "Collapse" : "Record Audio/Screen"}>
+                <div className="relative flex items-center">
+                    <Tooltip content="Record Audio / Screen" disabled={isExpanded}>
                         <button
-                            onClick={() => setIsExpanded(!isExpanded)}
-                            className={`p-1 -translate-x-2 w-fit text-neutral-400 hover:text-white transition-transform duration-300 ${isExpanded ? 'rotate-180' : 'rotate-0'}`}
+                            type="button"
+                            onClick={() => setIsExpanded((prev) => !prev)}
+                            aria-haspopup="true"
+                            aria-expanded={isExpanded}
+                            aria-label="Record Audio or Screen"
+                            className={`h-8 w-8 rounded-full flex items-center justify-center transition-all duration-200 hover:bg-white/10 ${
+                                isExpanded ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white'
+                            }`}
                         >
-                            <ChevronLeftIcon />
+                            <RecordTriggerIcon className="h-[18px] w-[18px]" />
                         </button>
                     </Tooltip>
+
+                    {isExpanded && (
+                        <>
+                            <div
+                                className="fixed inset-0 z-[1000]"
+                                onClick={() => setIsExpanded(false)}
+                            />
+                            <div
+                                role="menu"
+                                style={{
+                                    background: 'linear-gradient(160deg, #1f1f25 0%, #141418 100%)',
+                                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                                    boxShadow: '0 22px 48px -10px rgba(0, 0, 0, 0.75), 0 1px 0 0 rgba(255, 255, 255, 0.06) inset',
+                                }}
+                                className="absolute bottom-full left-0 mb-2 p-1.5 rounded-[16px] backdrop-blur-[18px] z-[1001] min-w-[164px] flex flex-col gap-0.5"
+                            >
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => startRecording('audio')}
+                                    className="w-full h-[34px] px-2.5 rounded-[10px] flex items-center gap-2.5 text-[13px] font-medium text-[#f4f4f6] hover:bg-white/[0.065] transition-colors text-left"
+                                >
+                                    <MicIcon className="w-4 h-4 text-[#8e8d95] flex-shrink-0" />
+                                    <span>Record Audio</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => startRecording('video')}
+                                    className="w-full h-[34px] px-2.5 rounded-[10px] flex items-center gap-2.5 text-[13px] font-medium text-[#f4f4f6] hover:bg-white/[0.065] transition-colors text-left"
+                                >
+                                    <VideoIcon className="w-4 h-4 text-[#8e8d95] flex-shrink-0" />
+                                    <span>Record Screen</span>
+                                </button>
+                            </div>
+                        </>
+                    )}
                 </div>
             )}
         </div>

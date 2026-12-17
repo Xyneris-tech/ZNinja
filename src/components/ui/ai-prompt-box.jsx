@@ -5,6 +5,9 @@ import MeetingRecorder from "../MeetingRecorder";
 import Tooltip from "./tooltip";
 import { cn } from "../../utils/chatUtils";
 import { XIcon } from "../Icons";
+import { ModelSelector } from "./ModelSelector";
+import { ModelLogo } from "./ModelLogos";
+import { HandoffBeam } from "./HandoffBeam";
 
 
 const PaperclipIcon = ({ className, ...props }) => (
@@ -250,6 +253,7 @@ const PromptInputContext = React.createContext({
   onSubmit: undefined,
   disabled: false,
   isCapturing: false,
+  setIsFocused: () => { },
 });
 
 function usePromptInput() {
@@ -273,33 +277,47 @@ const PromptInput = React.forwardRef(
       onDrop,
       inputRef,
       isCapturing = false,
+      hasAttachments = false,
     },
     ref
   ) => {
     const [internalValue, setInternalValue] = React.useState(value || "");
+    const [isFocused, setIsFocused] = React.useState(false);
+
+    React.useEffect(() => {
+      if (isLoading || disabled) {
+        setIsFocused(false);
+      }
+    }, [isLoading, disabled]);
 
     const handleChange = (newValue) => {
       setInternalValue(newValue);
       onValueChange?.(newValue);
     };
 
+    const currentText = value ?? internalValue;
+    const beamActive =
+      !isCapturing &&
+      (isLoading || (!isFocused && currentText.trim() === "" && !hasAttachments && !disabled));
+
     return (
       <PromptInputContext.Provider
         value={{
           isLoading,
-          value: value ?? internalValue,
+          value: currentText,
           setValue: onValueChange ?? handleChange,
           maxHeight,
           onSubmit,
           disabled,
           inputRef,
           isCapturing,
+          setIsFocused,
         }}
       >
         <div
           ref={ref}
           className={cn(
-            "rounded-[24px] border border-[#444444] bg-[#1F2023] p-2 shadow-[0_8px_30px_rgba(0,0,0,0.24)] transition-all duration-300",
+            "relative rounded-[24px] border border-[#444444] bg-[#1F2023] p-2 shadow-[0_8px_30px_rgba(0,0,0,0.24)] transition-all duration-300",
             isLoading && "border-emerald-500/70",
             className
           )}
@@ -307,6 +325,12 @@ const PromptInput = React.forwardRef(
           onDragLeave={onDragLeave}
           onDrop={onDrop}
         >
+          <HandoffBeam
+            phase={isLoading ? "thinking" : "idle"}
+            active={beamActive}
+            radius={24}
+            reach={26}
+          />
           {children}
         </div>
       </PromptInputContext.Provider>
@@ -321,13 +345,15 @@ const PromptInputTextarea = React.forwardRef((
   {
     className,
     onKeyDown,
+    onFocus,
+    onBlur,
     disableAutosize = false,
     placeholder,
     ...props
   },
   forwardedRef
 ) => {
-  const { value, setValue, maxHeight, onSubmit, disabled, inputRef } =
+  const { value, setValue, maxHeight, onSubmit, disabled, inputRef, setIsFocused } =
     usePromptInput();
 
   const internalTextareaRef = React.useRef(null);
@@ -382,6 +408,14 @@ const PromptInputTextarea = React.forwardRef((
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={handleKeyDown}
+      onFocus={(e) => {
+        setIsFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setIsFocused(false);
+        onBlur?.(e);
+      }}
       className={cn("text-base w-full", className)}
       disabled={disabled}
       placeholder={placeholder}
@@ -452,6 +486,10 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
     availableModels = [],
     selectedModel = "",
     setSelectedModel = () => { },
+    isSmartMode = false,
+    setIsSmartMode = () => { },
+    reasoningEffort = "Medium",
+    setReasoningEffort = () => { },
     onStop = () => { },
     disabled = false,
     activeProvider = 'gemini',
@@ -475,7 +513,6 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
   const [selectedImage, setSelectedImage] = React.useState(null);
   const [showSearch, setShowSearch] = React.useState(false);
   const [showThink, setShowThink] = React.useState(workingMode === "research");
-  const [showModelMenu, setShowModelMenu] = React.useState(false);
   const [showProviderMenu, setShowProviderMenu] = React.useState(false);
 
   const uploadInputRef = React.useRef(null);
@@ -645,6 +682,7 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         isCapturing={isCapturing}
+        hasAttachments={attachments.length > 0}
       >
         {/* Attachment Image/Audio Previews */}
         {attachments.length > 0 && (
@@ -821,79 +859,109 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
                   type="button"
                   onClick={() => {
                     setShowProviderMenu(!showProviderMenu);
-                    setShowModelMenu(false);
                   }}
-                  className="bg-neutral-800/60 hover:bg-neutral-700/80 text-[11px] text-neutral-300 px-2.5 py-1 rounded-md border border-white/5 flex items-center gap-1.5 transition-all duration-200 font-mono whitespace-nowrap shrink-0"
+                  aria-haspopup="true"
+                  aria-expanded={showProviderMenu}
+                  aria-label={`Select provider: ${caps.label}`}
+                  className="h-[26px] rounded-md px-2.5 bg-[#26262c]/80 hover:bg-[#2d2d34] border border-white/[0.095] hover:border-white/[0.15] text-[11.5px] font-medium text-[#f4f4f6] inline-flex items-center gap-1.5 transition-all duration-200 whitespace-nowrap shrink-0"
                 >
+                  <span className="w-3.5 h-3.5 flex items-center justify-center flex-shrink-0">
+                    <ModelLogo provider={activeProvider} />
+                  </span>
                   <span>{caps.label}</span>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 transition-transform duration-300 ${showProviderMenu ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9"></polyline></svg>
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    className={`shrink-0 text-[#8e8d95] transition-transform duration-200 ${showProviderMenu ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 6L8 10L12 6"
+                      stroke="currentColor"
+                      strokeWidth="1.65"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
                 </button>
 
                 {showProviderMenu && (
                   <>
                     <div className="fixed inset-0 z-[1000]" onClick={() => setShowProviderMenu(false)} />
-                    <div className="absolute bottom-full right-0 mb-2 py-1 bg-neutral-900/95 backdrop-blur-xl border border-white/10 rounded-lg shadow-2xl z-[1001] min-w-[140px]">
-                      {configuredProviders.map(p => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => {
-                            setShowProviderMenu(false);
-                            setShowSearch(false);
-                            if (p !== 'gemini') {
-                              setShowThink(false);
-                              setWorkingMode?.('general');
-                            }
-                            onProviderChange(p);
-                          }}
-                          className={`w-full text-left px-4 py-2 text-[11px] hover:bg-white/5 transition-colors font-mono ${activeProvider === p ? 'text-emerald-400 bg-emerald-400/5' : 'text-neutral-400'}`}
-                        >
-                          {PROVIDER_LABELS[p] || p}
-                        </button>
-                      ))}
+                    <div
+                      style={{
+                        background: 'linear-gradient(160deg, #1f1f25 0%, #141418 100%)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        boxShadow: '0 22px 48px -10px rgba(0, 0, 0, 0.75), 0 1px 0 0 rgba(255, 255, 255, 0.06) inset',
+                      }}
+                      className="absolute bottom-full right-0 mb-2 p-1.5 rounded-[18px] backdrop-blur-[18px] z-[1001] min-w-[152px] flex flex-col gap-0.5"
+                      role="menu"
+                    >
+                      {configuredProviders.map((p) => {
+                        const isSelected = activeProvider === p;
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setShowProviderMenu(false);
+                              setShowSearch(false);
+                              if (p !== 'gemini') {
+                                setShowThink(false);
+                                setWorkingMode?.('general');
+                              }
+                              onProviderChange(p);
+                            }}
+                            className="w-full h-[34px] px-2.5 rounded-[11px] flex items-center justify-between gap-2 text-[13px] font-medium text-[#f4f4f6] hover:bg-white/[0.065] transition-colors"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span className="w-3.5 h-3.5 flex items-center justify-center flex-shrink-0">
+                                <ModelLogo provider={p} />
+                              </span>
+                              <span className="truncate">{PROVIDER_LABELS[p] || p}</span>
+                            </span>
+                            {isSelected && (
+                              <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 16 16"
+                                fill="none"
+                                className="flex-shrink-0 text-white"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  d="M3.2 8.5L6.5 11.8L13 4.5"
+                                  stroke="currentColor"
+                                  strokeWidth="1.7"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </>
                 )}
               </div>
             )}
 
-            {/* Model Dropdown */}
-            {availableModels.length > 0 && (
-              <div className="relative min-w-0">
-                <PromptInputAction tooltip={showModelMenu ? null : selectedModel}>
-                  <button
-                    type="button"
-                    onClick={() => setShowModelMenu(!showModelMenu)}
-                    className="bg-neutral-800/60 hover:bg-neutral-700/80 text-[11px] text-neutral-300 px-2.5 py-1 rounded-md border border-white/5 flex items-center gap-1.5 transition-all duration-200 font-mono whitespace-nowrap max-w-[110px] sm:max-w-[180px] disabled:opacity-50 disabled:pointer-events-none"
-                    disabled={disabled}
-                  >
-                    <span className="truncate">{selectedModel.split('/').pop().replace(/:free$/, '')}</span>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 transition-transform duration-300 ${showModelMenu ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9"></polyline></svg>
-                  </button>
-                </PromptInputAction>
-
-                {showModelMenu && (
-                  <>
-                    <div className="fixed inset-0 z-[1000]" onClick={() => setShowModelMenu(false)} />
-                    <div className="absolute bottom-full right-0 mb-2 py-1 bg-neutral-900/95 backdrop-blur-xl border border-white/10 rounded-lg shadow-2xl z-[1001] min-w-[220px] max-h-64 overflow-y-auto">
-                      {availableModels.map(m => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => {
-                            setSelectedModel(m);
-                            setShowModelMenu(false);
-                          }}
-                          className={`w-full text-left px-4 py-2 text-[11px] hover:bg-white/5 transition-colors font-mono ${selectedModel === m ? 'text-emerald-400 bg-emerald-400/5' : 'text-neutral-400'}`}
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+            {/* Model Selector */}
+            <ModelSelector
+              availableModels={availableModels}
+              selectedModel={selectedModel}
+              setSelectedModel={setSelectedModel}
+              activeProvider={activeProvider}
+              isSmartMode={isSmartMode}
+              setIsSmartMode={setIsSmartMode}
+              reasoningEffort={reasoningEffort}
+              setReasoningEffort={setReasoningEffort}
+              disabled={disabled}
+            />
 
             {isLoading ? (
               <PromptInputAction tooltip="Stop Generating">

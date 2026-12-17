@@ -169,6 +169,10 @@ const ChatInterface = ({
     selectedModel,
     availableModels,
     setSelectedModel,
+    isSmartMode = false,
+    setIsSmartMode = () => {},
+    reasoningEffort = 'Medium',
+    setReasoningEffort = () => {},
     workingMode,
     setWorkingMode,
     isCapturing,
@@ -217,6 +221,10 @@ const ChatInterface = ({
                     selectedModel={selectedModel}
                     availableModels={availableModels}
                     setSelectedModel={setSelectedModel}
+                    isSmartMode={isSmartMode}
+                    setIsSmartMode={setIsSmartMode}
+                    reasoningEffort={reasoningEffort}
+                    setReasoningEffort={setReasoningEffort}
                     activeProvider={activeProvider}
                     configuredProviders={configuredProviders}
                     onProviderChange={onProviderChange}
@@ -256,7 +264,8 @@ const ChatInterface = ({
                                     modelName: selectedModel, 
                                     images: [result.image],
                                     history: history,
-                                    workingMode: workingMode
+                                    workingMode: workingMode,
+                                    reasoningEffort: reasoningEffort
                                 });
                             }
                         }

@@ -79,6 +79,7 @@ function App() {
   // Dynamic model state
   const [availableModels, setAvailableModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState('gemini-1.5-flash-latest');
+  const [reasoningEffort, setReasoningEffort] = useState('Medium');
   
   const [isSetup, setIsSetup] = useState(false);
   const [checkingKey, setCheckingKey] = useState(true);
@@ -710,11 +711,12 @@ function App() {
             modelName: actualModel, 
             images: currentAttachments,
             history: history, 
-            workingMode: workingMode
+            workingMode: workingMode,
+            reasoningEffort: reasoningEffort
         });
       }, 0);
     }
-  }, [inputValue, currentSessionId, attachments, messages, isSmartMode, selectedModel, workingMode]);
+  }, [inputValue, currentSessionId, attachments, messages, isSmartMode, selectedModel, workingMode, reasoningEffort]);
 
   const handleStopGeneration = useCallback(() => {
     if (window.electron && window.electron.stopGemini) {
@@ -757,7 +759,8 @@ function App() {
                 modelName: actualModel,
                 audioData: audioBase64,
                 history: history,
-                workingMode: workingMode
+                workingMode: workingMode,
+                reasoningEffort: reasoningEffort
             }).then(result => {
                 setMessages(prev => {
                     const filtered = prev.filter(m => !m.isTemp);
@@ -768,7 +771,7 @@ function App() {
             });
           }, 0);
       }
-  }, [currentSessionId, messages, isSmartMode, selectedModel, workingMode]);
+  }, [currentSessionId, messages, isSmartMode, selectedModel, workingMode, reasoningEffort]);
 
 
 
@@ -928,6 +931,10 @@ function App() {
                         selectedModel={selectedModel}
                         availableModels={availableModels}
                         setSelectedModel={setSelectedModel}
+                        isSmartMode={isSmartMode}
+                        setIsSmartMode={setIsSmartMode}
+                        reasoningEffort={reasoningEffort}
+                        setReasoningEffort={setReasoningEffort}
                         workingMode={workingMode}
                         setWorkingMode={setWorkingMode}
                         isCapturing={isCapturing}

@@ -221,7 +221,24 @@ function withRequestTimeout(signal, ms = 35000) {
     return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-async function askOpenAICompat({ provider, keys, prompt, modelName, images, image, audioData, groqAudioKey, history = [], systemInstruction, workingMode, availableModels = [] }, signal) {
+function resolveReasoningEffort(modelId, reasoningEffort) {
+    if (!reasoningEffort || !modelId) return undefined;
+    const lower = modelId.toLowerCase();
+    const isReasoning =
+        lower.includes('o1') ||
+        lower.includes('o3') ||
+        lower.includes('o4') ||
+        lower.includes('gpt-oss') ||
+        lower.includes('deepseek-r1') ||
+        lower.includes('qwq') ||
+        lower.includes('reasoning') ||
+        lower.includes('thinking');
+    if (!isReasoning) return undefined;
+    const map = { Low: 'low', Medium: 'medium', High: 'high', Max: 'high' };
+    return map[reasoningEffort];
+}
+
+async function askOpenAICompat({ provider, keys, prompt, modelName, images, image, audioData, groqAudioKey, history = [], systemInstruction, workingMode, availableModels = [], reasoningEffort }, signal) {
     const preset = getPreset(provider);
     if (!keys || keys.length === 0) {
         return { success: false, error: `No API key configured for ${preset.label}.` };
@@ -260,12 +277,14 @@ async function askOpenAICompat({ provider, keys, prompt, modelName, images, imag
                     finalPrompt = `${prompt || 'Summarize this audio transcript accurately. State whether it is a single speaker or multiple speakers based only on the transcript, and summarize the key points clearly. Only include Action Items or a Meeting Minutes format if it is genuinely a multi-person meeting with tasks discussed. Never invent fake participants, job titles, dates, placeholders, or action items.'}\n\nTranscript:\n${cachedTranscript}`;
                 }
 
+                const effortParam = resolveReasoningEffort(model, reasoningEffort);
                 const res = await fetch(`${preset.baseUrl}/chat/completions`, {
                     method: 'POST',
                     headers: buildHeaders(keys[i], preset),
                     body: JSON.stringify({
                         model,
-                        messages: buildMessages({ prompt: finalPrompt, images: allImages, history, systemInstruction })
+                        messages: buildMessages({ prompt: finalPrompt, images: allImages, history, systemInstruction }),
+                        ...(effortParam ? { reasoning_effort: effortParam } : {})
                     }),
                     signal: withRequestTimeout(signal, 35000)
                 });
@@ -304,7 +323,7 @@ function buildModelsToTry(provider, modelName, hasImages, workingMode, liveModel
     return [...new Set([primaryModel, ...fallbackPool].filter(Boolean))];
 }
 
-async function streamOpenAICompat({ provider, keys, prompt, modelName, images, image, history = [], systemInstruction, workingMode, availableModels = [] }, callbacks, signal) {
+async function streamOpenAICompat({ provider, keys, prompt, modelName, images, image, history = [], systemInstruction, workingMode, availableModels = [], reasoningEffort }, callbacks, signal) {
     const preset = getPreset(provider);
     if (!keys || keys.length === 0) {
         callbacks.onError?.(`No API key configured for ${preset.label}.`);
@@ -331,10 +350,16 @@ async function streamOpenAICompat({ provider, keys, prompt, modelName, images, i
     for (const model of modelsToTry) {
         for (let i = 0; i < keys.length; i++) {
             try {
+                const effortParam = resolveReasoningEffort(model, reasoningEffort);
                 const res = await fetch(`${preset.baseUrl}/chat/completions`, {
                     method: 'POST',
                     headers: buildHeaders(keys[i], preset),
-                    body: JSON.stringify({ model, messages, stream: true }),
+                    body: JSON.stringify({
+                        model,
+                        messages,
+                        stream: true,
+                        ...(effortParam ? { reasoning_effort: effortParam } : {})
+                    }),
                     signal: withRequestTimeout(signal, 35000)
                 });
 

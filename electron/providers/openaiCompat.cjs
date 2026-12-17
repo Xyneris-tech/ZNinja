@@ -216,13 +216,19 @@ async function transcribeAudioWithGroq({ audioData, apiKey, signal }) {
     return json.text || '';
 }
 
-async function askOpenAICompat({ provider, keys, prompt, modelName, images, image, audioData, history = [], systemInstruction, workingMode, availableModels = [] }, signal) {
+function withRequestTimeout(signal, ms = 35000) {
+    const timeout = AbortSignal.timeout(ms);
+    return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+async function askOpenAICompat({ provider, keys, prompt, modelName, images, image, audioData, groqAudioKey, history = [], systemInstruction, workingMode, availableModels = [] }, signal) {
     const preset = getPreset(provider);
     if (!keys || keys.length === 0) {
         return { success: false, error: `No API key configured for ${preset.label}.` };
     }
 
-    if (audioData && !preset.whisperModel) {
+    const whisperKey = preset.whisperModel ? keys[0] : groqAudioKey;
+    if (audioData && !whisperKey) {
         return { success: false, error: `Audio transcription is not available for ${preset.label}.` };
     }
 
@@ -249,7 +255,7 @@ async function askOpenAICompat({ provider, keys, prompt, modelName, images, imag
                 let finalPrompt = prompt;
                 if (audioData) {
                     if (cachedTranscript === null) {
-                        cachedTranscript = await transcribeAudioWithGroq({ audioData, apiKey: keys[i], signal });
+                        cachedTranscript = await transcribeAudioWithGroq({ audioData, apiKey: preset.whisperModel ? keys[i] : whisperKey, signal });
                     }
                     finalPrompt = `${prompt || 'Summarize this audio transcript accurately. State whether it is a single speaker or multiple speakers based only on the transcript, and summarize the key points clearly. Only include Action Items or a Meeting Minutes format if it is genuinely a multi-person meeting with tasks discussed. Never invent fake participants, job titles, dates, placeholders, or action items.'}\n\nTranscript:\n${cachedTranscript}`;
                 }
@@ -261,7 +267,7 @@ async function askOpenAICompat({ provider, keys, prompt, modelName, images, imag
                         model,
                         messages: buildMessages({ prompt: finalPrompt, images: allImages, history, systemInstruction })
                     }),
-                    signal
+                    signal: withRequestTimeout(signal, 35000)
                 });
 
                 if (!res.ok) {
@@ -329,7 +335,7 @@ async function streamOpenAICompat({ provider, keys, prompt, modelName, images, i
                     method: 'POST',
                     headers: buildHeaders(keys[i], preset),
                     body: JSON.stringify({ model, messages, stream: true }),
-                    signal
+                    signal: withRequestTimeout(signal, 35000)
                 });
 
                 if (!res.ok) {
@@ -359,8 +365,10 @@ async function streamOpenAICompat({ provider, keys, prompt, modelName, images, i
 
                         try {
                             const parsed = JSON.parse(dataStr);
-                            const delta = parsed.choices?.[0]?.delta?.content;
-                            if (delta) callbacks.onChunk?.(delta);
+                            const deltaObj = parsed.choices?.[0]?.delta;
+                            const thought = deltaObj?.reasoning || deltaObj?.reasoning_content;
+                            if (thought) callbacks.onChunk?.({ thought });
+                            if (deltaObj?.content) callbacks.onChunk?.(deltaObj.content);
                         } catch {
                             // Ignore partial SSE JSON frames
                         }
@@ -370,12 +378,14 @@ async function streamOpenAICompat({ provider, keys, prompt, modelName, images, i
                 callbacks.onDone?.(`${provider}:${model}`);
                 return true;
             } catch (err) {
-                if (err.name === 'AbortError') {
+                if (err.name === 'AbortError' && signal?.aborted) {
                     callbacks.onError?.('Generation stopped by user.');
                     return false;
                 }
-                lastError = err.message;
-                console.warn(`${preset.label} stream error with key #${i + 1}:`, err.message);
+                lastError = err.name === 'TimeoutError' || err.name === 'AbortError'
+                    ? `${preset.label} timed out on ${model}`
+                    : err.message;
+                console.warn(`${preset.label} stream error with key #${i + 1} on ${model}:`, lastError);
             }
         }
     }

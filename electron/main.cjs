@@ -1,4 +1,4 @@
-﻿const { app, BrowserWindow, ipcMain, desktopCapturer, globalShortcut, clipboard, dialog, session } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, globalShortcut, clipboard, dialog, session } = require('electron');
 const { autoUpdater } = require('electron-updater');
 
 const fs = require('fs');
@@ -19,6 +19,15 @@ if (!process.env.VITE_GEMINI) {
 // Determine initial window height based on API key status
 const initialKeys = config.getApiKeys();
 const initialHeight = (initialKeys && initialKeys.length > 0) ? 400 : 500;
+
+function showStealthWindow(win) {
+    if (!win || win.isDestroyed()) return;
+    win.show();
+    win.setSkipTaskbar(true);
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.setAlwaysOnTop(true, 'screen-saver');
+    if (win.isFocusable()) win.focus();
+}
 
 function createWindow() {
     const helperWin = new BrowserWindow({
@@ -80,14 +89,6 @@ function createWindow() {
         win.setResizable(true);
         win.setSize(w, h);
         win.setResizable(false);
-    }
-
-    function showStealthWindow() {
-        win.show();
-        win.setSkipTaskbar(true);
-        win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-        win.setAlwaysOnTop(true, 'screen-saver');
-        if (win.isFocusable()) win.focus();
     }
 
     // --- IPC Handlers ---
@@ -197,7 +198,7 @@ function createWindow() {
             });
 
             // Restore the window's exact visibility and focus state after capturing
-            if (wasVisible) showStealthWindow();
+            if (wasVisible) showStealthWindow(win);
 
             const primarySource = sources[0];
             if (primarySource) {
@@ -538,7 +539,7 @@ app.whenReady().then(() => {
         if (win.isVisible()) {
             win.hide();
         } else {
-            showStealthWindow();
+            showStealthWindow(win);
         }
     });
 

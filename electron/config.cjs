@@ -8,6 +8,7 @@ const sessionsPath = path.join(app.getPath('userData'), 'chat-sessions.json');
 
 const VALID_PROVIDERS = ['gemini', 'groq', 'openrouter'];
 const VALID_FALLBACKS = ['auto', 'none', ...VALID_PROVIDERS];
+const VALID_SEARCH_PROVIDERS = ['keyless', 'tavily', 'serper', 'none'];
 
 function readConfigFile() {
     if (!fs.existsSync(configPath)) return {};
@@ -69,20 +70,33 @@ function getProviderConfig() {
         const data = readConfigFile();
         const provider = VALID_PROVIDERS.includes(data.provider) ? data.provider : 'gemini';
         const fallbackProvider = VALID_FALLBACKS.includes(data.fallbackProvider) ? data.fallbackProvider : 'auto';
-        const { providerKeys, isEncrypted, needsRepair } = parseProviderKeys(data);
+        let { providerKeys, isEncrypted, needsRepair } = parseProviderKeys(data);
+        const searchProvider = VALID_SEARCH_PROVIDERS.includes(data.searchProvider) ? data.searchProvider : 'keyless';
+        const rawSearchKeys = data.searchKeys || {};
+        const searchKeys = {};
+        for (const sp of ['tavily', 'serper']) {
+            const raw = rawSearchKeys[sp] || (sp === searchProvider ? data.searchApiKey : '');
+            const res = decryptKeys(raw ? [raw] : [], isEncrypted);
+            if (res.hadPlaintext) needsRepair = true;
+            searchKeys[sp] = res.keys[0] || '';
+        }
+        const searchApiKey = searchKeys[searchProvider] || '';
 
         if (needsRepair && data.isEncrypted) {
             data.isEncrypted = false;
             try { writeConfigFile(data); } catch {}
         }
 
-        return { provider, fallbackProvider, providerKeys, isEncrypted };
+        return { provider, fallbackProvider, providerKeys, searchProvider, searchKeys, searchApiKey, isEncrypted };
     } catch (e) {
         console.error("Error reading provider config:", e);
         return {
             provider: 'gemini',
             fallbackProvider: 'auto',
             providerKeys: { gemini: process.env.VITE_GEMINI ? [process.env.VITE_GEMINI] : [], groq: [], openrouter: [] },
+            searchProvider: 'keyless',
+            searchKeys: { tavily: '', serper: '' },
+            searchApiKey: '',
             isEncrypted: false
         };
     }
@@ -100,7 +114,7 @@ function getApiKey() {
     return keys.length > 0 ? keys[0] : null;
 }
 
-function saveProviderConfig({ provider = 'gemini', fallbackProvider = 'auto', keys = [], allProviderKeys = null, fallbackKeys = [], encrypted = true, role }) {
+function saveProviderConfig({ provider = 'gemini', fallbackProvider = 'auto', keys = [], allProviderKeys = null, fallbackKeys = [], searchProvider, searchApiKey, searchKeys = null, encrypted = true, role }) {
     try {
         const current = readConfigFile();
         const activeProvider = VALID_PROVIDERS.includes(provider) ? provider : 'gemini';
@@ -109,7 +123,8 @@ function saveProviderConfig({ provider = 'gemini', fallbackProvider = 'auto', ke
             : 'auto';
         const shouldEncrypt = Boolean(encrypted);
 
-        const existingDecrypted = parseProviderKeys(current).providerKeys;
+        const prevCfg = getProviderConfig();
+        const existingDecrypted = prevCfg.providerKeys;
         const nextDecrypted = { ...existingDecrypted };
         if (allProviderKeys && typeof allProviderKeys === 'object') {
             for (const p of VALID_PROVIDERS) {
@@ -129,9 +144,28 @@ function saveProviderConfig({ provider = 'gemini', fallbackProvider = 'auto', ke
             encryptedProviderKeys[p] = encryptKeys(nextDecrypted[p], shouldEncrypt);
         }
 
+        const nextSearchProvider = VALID_SEARCH_PROVIDERS.includes(searchProvider) ? searchProvider : prevCfg.searchProvider;
+        const nextSearchKeys = { ...prevCfg.searchKeys };
+        if (searchKeys && typeof searchKeys === 'object') {
+            for (const sp of ['tavily', 'serper']) {
+                if (searchKeys[sp] !== undefined) nextSearchKeys[sp] = String(searchKeys[sp]).trim();
+            }
+        }
+        if (searchApiKey !== undefined && ['tavily', 'serper'].includes(nextSearchProvider)) {
+            nextSearchKeys[nextSearchProvider] = String(searchApiKey).trim();
+        }
+
+        const encryptedSearchKeys = {};
+        for (const sp of ['tavily', 'serper']) {
+            encryptedSearchKeys[sp] = nextSearchKeys[sp] ? (encryptKeys([nextSearchKeys[sp]], shouldEncrypt)[0] || '') : '';
+        }
+
         current.provider = activeProvider;
         current.fallbackProvider = activeFallback;
         current.providerKeys = encryptedProviderKeys;
+        current.searchProvider = nextSearchProvider;
+        current.searchKeys = encryptedSearchKeys;
+        current.searchApiKey = encryptedSearchKeys[nextSearchProvider] || '';
         current.isEncrypted = shouldEncrypt;
         current.apiKeys = encryptedProviderKeys.gemini;
         if (encryptedProviderKeys.gemini.length > 0) current.apiKey = encryptedProviderKeys.gemini[0];
@@ -170,6 +204,9 @@ function clearApiKey() {
             delete current.providerKeys;
             delete current.provider;
             delete current.fallbackProvider;
+            delete current.searchProvider;
+            delete current.searchApiKey;
+            delete current.searchKeys;
             delete current.availableModels;
             delete current.apiErrorType;
             writeConfigFile(current);

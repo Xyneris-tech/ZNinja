@@ -457,14 +457,20 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
     activeProvider = 'gemini',
     configuredProviders = ['gemini'],
     onProviderChange = () => { },
+    searchProvider = 'keyless',
+    hasGroqAudio = false,
   } = props;
 
-  const PROVIDER_CAPABILITIES = {
-    gemini: { label: 'Gemini', webSearch: true, deepResearch: true, audio: true },
-    groq: { label: 'Groq', webSearch: true, deepResearch: false, audio: true },
-    openrouter: { label: 'OpenRouter', webSearch: false, deepResearch: false, audio: false },
+  const SEARCH_LABELS = { keyless: 'Keyless', tavily: 'Tavily', serper: 'Serper', none: 'Off' };
+  const hasSearchBackend = searchProvider && searchProvider !== 'none';
+  const PROVIDER_LABELS = { gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter' };
+  const caps = {
+    label: PROVIDER_LABELS[activeProvider] || 'Gemini',
+    webSearch: activeProvider === 'gemini' || activeProvider === 'groq' || hasSearchBackend,
+    deepResearch: activeProvider === 'gemini' || hasSearchBackend,
+    audio: activeProvider === 'gemini' || activeProvider === 'groq' || hasGroqAudio,
   };
-  const caps = PROVIDER_CAPABILITIES[activeProvider] || PROVIDER_CAPABILITIES.gemini;
+  const searchSuffix = activeProvider === 'gemini' ? '' : (hasSearchBackend ? ` (${SEARCH_LABELS[searchProvider] || searchProvider})` : '');
 
   const [selectedImage, setSelectedImage] = React.useState(null);
   const [showSearch, setShowSearch] = React.useState(false);
@@ -751,7 +757,7 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
 
             <CustomDivider />
 
-            <PromptInputAction tooltip={caps.webSearch ? "Web Search" : `Web Search is not available for ${caps.label}`}>
+            <PromptInputAction tooltip={caps.webSearch ? `Web Search${searchSuffix}` : `Web Search is disabled for ${caps.label} (enable in Setup)`}>
               <Button
                 type="button"
                 variant="ghost"
@@ -770,7 +776,7 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
 
             <CustomDivider />
 
-            <PromptInputAction tooltip={caps.deepResearch ? "Deep Research (Native Google Research)" : `Deep Research is not available for ${caps.label}`}>
+            <PromptInputAction tooltip={caps.deepResearch ? (activeProvider === 'gemini' ? "Deep Research (Native Google Research)" : `Deep Research${searchSuffix}`) : `Deep Research is disabled for ${caps.label} (enable Search in Setup)`}>
               <Button
                 type="button"
                 variant="ghost"
@@ -842,7 +848,7 @@ export const PromptInputBox = React.forwardRef((props, ref) => {
                           }}
                           className={`w-full text-left px-4 py-2 text-[11px] hover:bg-white/5 transition-colors font-mono ${activeProvider === p ? 'text-emerald-400 bg-emerald-400/5' : 'text-neutral-400'}`}
                         >
-                          {PROVIDER_CAPABILITIES[p]?.label || p}
+                          {PROVIDER_LABELS[p] || p}
                         </button>
                       ))}
                     </div>

@@ -93,6 +93,10 @@ function App() {
   const [fallbackProvider, setFallbackProvider] = useState('auto');
   const [fallbackKey, setFallbackKey] = useState('');
   const [savedProviderKeys, setSavedProviderKeys] = useState({ gemini: [], groq: [], openrouter: [] });
+  const [searchProvider, setSearchProvider] = useState('keyless');
+  const [searchKeys, setSearchKeys] = useState({ tavily: '', serper: '' });
+  const searchApiKey = searchKeys[searchProvider] || '';
+  const setSearchApiKey = (val) => setSearchKeys(prev => ({ ...prev, [searchProvider]: val }));
 
 
   const loadSessions = async () => {
@@ -153,6 +157,9 @@ function App() {
                 keys: filteredKeys,
                 allProviderKeys: mergedKeys,
                 fallbackKeys: fallbackKey.trim() ? [fallbackKey.trim()] : [],
+                searchProvider,
+                searchKeys,
+                searchApiKey: searchApiKey.trim(),
                 encrypted: isEncrypted
             });
             if (result && result.success) {
@@ -197,6 +204,8 @@ function App() {
                 setActiveProvider(prov);
                 setFallbackProvider(fb);
                 setSavedProviderKeys(cfg?.providerKeys || { gemini: [], groq: [], openrouter: [] });
+                setSearchProvider(cfg?.searchProvider || 'keyless');
+                setSearchKeys(cfg?.searchKeys || { tavily: '', serper: '' });
                 if (fb !== 'none' && cfg?.providerKeys?.[fb]?.[0]) {
                     setFallbackKey(cfg.providerKeys[fb][0]);
                 }
@@ -560,6 +569,8 @@ function App() {
         setActiveProvider(prov);
         setFallbackProvider(cfg?.fallbackProvider || 'auto');
         setFallbackKey(cfg?.fallbackProvider && cfg.fallbackProvider !== 'none' ? (allKeys[cfg.fallbackProvider]?.[0] || '') : '');
+        setSearchProvider(cfg?.searchProvider || 'keyless');
+        setSearchKeys(cfg?.searchKeys || { tavily: '', serper: '' });
         setSetupKeys(allKeys[prov]?.length ? allKeys[prov] : ['']);
     }
     setSetupError('');
@@ -581,6 +592,8 @@ function App() {
     setSetupKeys(['']);
     setFallbackProvider('auto');
     setFallbackKey('');
+    setSearchProvider('keyless');
+    setSearchKeys({ tavily: '', serper: '' });
     setAvailableModels([]);
     setSetupError('');
     setInvalidSlots([]);
@@ -782,6 +795,10 @@ function App() {
             setFallbackProvider={setFallbackProvider}
             fallbackKey={fallbackKey}
             setFallbackKey={setFallbackKey}
+            searchProvider={searchProvider}
+            setSearchProvider={setSearchProvider}
+            searchApiKey={searchApiKey}
+            setSearchApiKey={setSearchApiKey}
             onClearAll={handleClearAllKeys}
         />
       );
@@ -919,6 +936,8 @@ function App() {
                         activeProvider={activeProvider}
                         configuredProviders={configuredProviders}
                         onProviderChange={handleSwitchProvider}
+                        searchProvider={searchProvider}
+                        hasGroqAudio={Boolean(savedProviderKeys.groq?.length)}
                     />
                 </div>
 

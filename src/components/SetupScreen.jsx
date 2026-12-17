@@ -35,6 +35,10 @@ const SetupScreen = ({
     setFallbackProvider = () => {},
     fallbackKey = '',
     setFallbackKey = () => {},
+    searchProvider = 'keyless',
+    setSearchProvider = () => {},
+    searchApiKey = '',
+    setSearchApiKey = () => {},
     onClearAll
 }) => {
     const handleAddKey = () => {
@@ -191,6 +195,43 @@ const SetupScreen = ({
                                 placeholder={`${PROVIDER_INFO[fallbackProvider]?.label || ''} Backup API Key (optional if saved in tab)`}
                                 className="w-full bg-neutral-900 border border-neutral-600 focus:border-emerald-500 rounded px-3 py-2 text-xs focus:outline-none transition-colors"
                             />
+                        )}
+                    </div>
+
+                    <div className="pt-2 border-t border-neutral-700/70 space-y-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-[11px] text-neutral-400">Web Search & Deep Research</span>
+                            <select
+                                value={searchProvider}
+                                onChange={(e) => setSearchProvider(e.target.value)}
+                                className="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-[11px] text-neutral-200 focus:outline-none focus:border-emerald-500"
+                            >
+                                <option value="keyless">Keyless (Wiki / DDG)</option>
+                                <option value="tavily">Tavily (1,000/mo free)</option>
+                                <option value="serper">Serper (2,500 free)</option>
+                                <option value="none">Disabled</option>
+                            </select>
+                        </div>
+                        {(searchProvider === 'tavily' || searchProvider === 'serper') && (
+                            <div className="space-y-1">
+                                <input
+                                    type="password"
+                                    value={searchApiKey}
+                                    onChange={(e) => setSearchApiKey(e.target.value)}
+                                    placeholder={`${searchProvider === 'tavily' ? 'Tavily' : 'Serper'} API Key`}
+                                    className="w-full bg-neutral-900 border border-neutral-600 focus:border-emerald-500 rounded px-3 py-2 text-xs focus:outline-none transition-colors"
+                                />
+                                <div className="text-right">
+                                    <a
+                                        href={searchProvider === 'tavily' ? 'https://app.tavily.com/home' : 'https://serper.dev/api-keys'}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[10px] text-blue-400 hover:underline opacity-80"
+                                    >
+                                        Get Free Search Key &rarr;
+                                    </a>
+                                </div>
+                            </div>
                         )}
                     </div>
 

@@ -1,6 +1,7 @@
 const config = require('./config.cjs');
 const gemini = require('./gemini.cjs');
 const openaiCompat = require('./providers/openaiCompat.cjs');
+const webSearch = require('./providers/webSearch.cjs');
 
 let activeAbortController = null;
 
@@ -51,7 +52,14 @@ function getFallbackChain(primary, fallbackProvider, providerKeys) {
 
 async function askWithProvider(p, payload, providerKeys, systemInstruction, availableModels) {
     if (p === 'gemini') return gemini.askGemini(payload);
-    return openaiCompat.askOpenAICompat({ ...payload, provider: p, keys: providerKeys[p], systemInstruction, availableModels }, null);
+    return openaiCompat.askOpenAICompat({
+        ...payload,
+        provider: p,
+        keys: providerKeys[p],
+        groqAudioKey: providerKeys.groq?.[0] || '',
+        systemInstruction,
+        availableModels
+    }, null);
 }
 
 async function askAI(payload) {
@@ -69,13 +77,100 @@ async function askAI(payload) {
     return lastResult;
 }
 
-function streamWithProvider(p, payload, providerKeys, callbacks) {
+async function runOpenAIDeepResearch(p, keys, payload, searchCfg, callbacks) {
+    abortActiveStream();
+    activeAbortController = new AbortController();
+    const signal = activeAbortController.signal;
+    const availableModels = config.getAvailableModels()?.models || [];
+
+    try {
+        callbacks.onChunk?.('*Planning research queries...*', true);
+        const queryPrompt = `Generate 3 concise web search queries to thoroughly research this topic. Return ONLY a JSON array of 3 strings.\n\nTopic: ${payload.prompt}`;
+        const planRes = await openaiCompat.askOpenAICompat({
+            provider: p,
+            keys,
+            prompt: queryPrompt,
+            modelName: payload.modelName,
+            availableModels
+        }, signal);
+
+        let queries = [payload.prompt];
+        if (planRes.success && planRes.text) {
+            const match = planRes.text.match(/\[[\s\S]*?\]/);
+            if (match) {
+                try {
+                    const parsed = JSON.parse(match[0]);
+                    if (Array.isArray(parsed) && parsed.length > 0) queries = parsed.slice(0, 3).map(String);
+                } catch {}
+            }
+        }
+
+        if (signal.aborted) return;
+        callbacks.onChunk?.(`*Searching ${queries.length} web queries...*`, true);
+        const batches = await Promise.all(queries.map(q => webSearch.runWebSearch(q, { ...searchCfg, maxResults: 4, signal })));
+        const seen = new Set();
+        const combined = [];
+        for (const list of batches) {
+            for (const item of list) {
+                const key = item.url || item.content.slice(0, 60);
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    combined.push(item);
+                }
+            }
+        }
+
+        if (signal.aborted) return;
+        callbacks.onChunk?.('', true);
+        const context = webSearch.formatSearchContext(combined);
+        const synthesisPrompt = context
+            ? `${context}\n\nProvide a comprehensive, well-structured research report with source citations for:\n${payload.prompt}`
+            : payload.prompt;
+
+        await openaiCompat.streamOpenAICompat(
+            {
+                ...payload,
+                prompt: synthesisPrompt,
+                provider: p,
+                keys,
+                systemInstruction: config.getSystemInstruction(),
+                availableModels
+            },
+            callbacks,
+            signal
+        );
+    } finally {
+        activeAbortController = null;
+    }
+}
+
+async function streamWithProvider(p, payload, cfg, callbacks) {
     if (p === 'gemini') return gemini.streamGemini(payload, callbacks);
-    return runOpenAIStream(p, providerKeys[p], payload, callbacks);
+
+    const keys = cfg.providerKeys[p];
+    const searchCfg = { searchProvider: cfg.searchProvider, searchApiKey: cfg.searchApiKey };
+    const isSearchPrompt = payload.workingMode === 'search' || /^\[Search:/i.test(payload.prompt || '');
+    const isResearchPrompt = payload.workingMode === 'research' || /^\[(Think|Deep Research):/i.test(payload.prompt || '');
+
+    if (isResearchPrompt && searchCfg.searchProvider !== 'none') {
+        return runOpenAIDeepResearch(p, keys, payload, searchCfg, callbacks);
+    }
+
+    let nextPayload = payload;
+    if (isSearchPrompt && searchCfg.searchProvider !== 'none') {
+        const results = await webSearch.runWebSearch(payload.prompt, { ...searchCfg, maxResults: 5 });
+        const context = webSearch.formatSearchContext(results);
+        if (context) {
+            nextPayload = { ...payload, workingMode: 'search', prompt: `${context}\n\nUser Query: ${payload.prompt}` };
+        }
+    }
+
+    return runOpenAIStream(p, keys, nextPayload, callbacks);
 }
 
 async function streamAI(payload, callbacks) {
-    const { provider, fallbackProvider, providerKeys } = config.getProviderConfig();
+    const cfg = config.getProviderConfig();
+    const { provider, fallbackProvider, providerKeys } = cfg;
     const chain = [provider, ...getFallbackChain(provider, fallbackProvider, providerKeys)];
     let primaryError = null;
 
@@ -85,7 +180,7 @@ async function streamAI(payload, callbacks) {
         let streamedAnyChunk = false;
         let shouldFallback = false;
 
-        await streamWithProvider(p, payload, providerKeys, {
+        await streamWithProvider(p, payload, cfg, {
             onChunk: (data, replace) => {
                 streamedAnyChunk = true;
                 callbacks.onChunk?.(data, replace);

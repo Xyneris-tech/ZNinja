@@ -99,37 +99,26 @@ const MessageItem = memo(({ msg }) => {
                 {msg.role === 'ai' ? (
                     <React.Suspense fallback={<div className="animate-pulse text-xs text-neutral-500 italic">Processing response...</div>}>
                         <div className="flex flex-col gap-2 min-w-0">
-                            {/* Collapsible Thought Accordion */}
-                            {msg.thought && (
-                                <div className="mb-1 border border-neutral-700/40 bg-neutral-900/30 rounded-lg overflow-hidden backdrop-blur-sm shadow-inner transition-all duration-300">
-                                    <details className="group" open={msg.isStreaming && !msg.text}>
-                                        <summary className="flex items-center justify-between px-3 py-2 text-xs font-medium text-neutral-400 hover:text-white/80 cursor-pointer list-none select-none transition-all duration-200">
-                                            <div className="flex items-center gap-2">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-white/80 animate-pulse"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                                                <span>{msg.isStreaming && !msg.text ? "Thinking..." : "Thinking Process"}</span>
-                                            </div>
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-neutral-500 group-open:rotate-180 transition-transform duration-200"><polyline points="6 9 12 15 18 9" /></svg>
-                                        </summary>
-                                        <div className="px-3 pb-3 pt-1 border-t border-neutral-800/80 text-xs text-neutral-400 font-mono leading-relaxed max-h-48 overflow-y-auto whitespace-pre-wrap select-text scrollbar-thin">
+                            {/* Thinking UI (only visible while actively thinking, before response text arrives) */}
+                            {msg.isStreaming && !msg.text ? (
+                                <div className="flex flex-col gap-2 py-1">
+                                    <div className="flex items-center gap-2">
+                                        <DotLoader 
+                                            frames={LOADER_FRAMES} 
+                                            className="gap-0.5" 
+                                            duration={200}
+                                            dotClassName="bg-white/40 [&.active]:bg-white"
+                                        />
+                                        <span className="text-xs font-medium text-[#b8b7c0] animate-pulse">Thinking...</span>
+                                    </div>
+                                    {msg.thought && (
+                                        <div className="rounded-lg border border-white/[0.08] bg-[#18181b]/90 px-3 py-2 text-[11.5px] text-[#9e9da6] font-mono leading-relaxed max-h-36 overflow-y-auto whitespace-pre-wrap select-text scrollbar-thin">
                                             {msg.thought}
                                         </div>
-                                    </details>
-                                </div>
-                            )}
-
-                            {/* Response Content or Loader */}
-                            {msg.isStreaming && !msg.text ? (
-                                <div className="flex items-center gap-2 py-1">
-                                    <DotLoader 
-                                        frames={LOADER_FRAMES} 
-                                        className="gap-0.5" 
-                                        duration={200}
-                                        dotClassName="bg-white/40 [&.active]:bg-white"
-                                    />
-                                    {!msg.thought && <span className="text-sm text-white animate-pulse">Thinking...</span>}
+                                    )}
                                 </div>
                             ) : (
-                                (msg.text || !msg.thought) && (
+                                msg.text && (
                                     <div className="relative min-w-0">
                                         <LazyMarkdown 
                                             remarkPlugins={plugins.remark}
@@ -276,7 +265,7 @@ const ChatInterface = ({
                 />
                 
                 <span className="text-xs w-full flex justify-center items-center text-neutral-500 select-none">
-                    powered by CInfinite, developed by <a href="https://github.com/gajju44" target="_blank" rel="noopener noreferrer" className="hover:text-neutral-300 transition-colors">&nbsp;gajju44</a>
+                    powered by Xyneris, developed by <a href="https://github.com/gajju44" target="_blank" rel="noopener noreferrer" className="hover:text-neutral-300 transition-colors">&nbsp;gajju44</a>
                 </span>
 
                 <button

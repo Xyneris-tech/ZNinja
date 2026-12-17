@@ -1,16 +1,17 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { MinusIcon, XIcon, PlusIcon, TrashIcon } from './Icons';
 import ResizeHandle from './ResizeHandle';
+import { ModelLogo } from './ui/ModelLogos';
 
 const PROVIDER_INFO = {
     gemini: {
         label: 'Gemini',
-        hint: 'Enter your Google Gemini API Keys. System will automatically rotate keys if quota is exceeded.',
+        hint: 'Enter your Google Gemini API Keys. Keys rotate automatically if quota is exceeded.',
         keyUrl: 'https://aistudio.google.com/app/apikey'
     },
     groq: {
         label: 'Groq',
-        hint: 'Enter your Groq API Keys (free tier). Supports fast chat, vision, compound-beta search, and Whisper audio.',
+        hint: 'Enter your Groq API Keys (free tier). Supports fast chat, vision, search, and Whisper audio.',
         keyUrl: 'https://console.groq.com/keys'
     },
     openrouter: {
@@ -19,6 +20,74 @@ const PROVIDER_INFO = {
         keyUrl: 'https://openrouter.ai/keys'
     }
 };
+
+function SetupSelect({ value, onChange, options, ariaLabel }) {
+    const [open, setOpen] = useState(false);
+    const activeOption = options.find((o) => o.value === value) || options[0];
+
+    return (
+        <div className="relative">
+            <button
+                type="button"
+                onClick={() => setOpen((prev) => !prev)}
+                aria-haspopup="true"
+                aria-expanded={open}
+                aria-label={ariaLabel}
+                className="h-[28px] rounded-md px-2.5 bg-[#26262c]/80 hover:bg-[#2d2d34] border border-white/[0.095] hover:border-white/[0.16] text-[11.5px] font-medium text-[#f4f4f6] inline-flex items-center gap-1.5 transition-all duration-150 whitespace-nowrap"
+            >
+                <span>{activeOption?.label}</span>
+                <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    className={`text-[#8e8d95] transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                >
+                    <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+            </button>
+
+            {open && (
+                <>
+                    <div className="fixed inset-0 z-[1000]" onClick={() => setOpen(false)} />
+                    <div
+                        role="menu"
+                        style={{
+                            background: 'linear-gradient(160deg, #1f1f22 0%, #141416 100%)',
+                            border: '1px solid rgba(255, 255, 255, 0.1)',
+                            boxShadow: '0 22px 48px -10px rgba(0, 0, 0, 0.78), 0 1px 0 0 rgba(255, 255, 255, 0.06) inset',
+                        }}
+                        className="absolute right-0 bottom-full mb-1.5 p-1 rounded-[14px] backdrop-blur-[18px] z-[1001] min-w-[184px] flex flex-col gap-0.5"
+                    >
+                        {options.map((opt) => {
+                            const isSelected = opt.value === value;
+                            return (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        onChange(opt.value);
+                                        setOpen(false);
+                                    }}
+                                    className="w-full h-[30px] px-2.5 rounded-[9px] flex items-center justify-between gap-2 text-[11.5px] font-medium text-[#f4f4f6] hover:bg-white/[0.065] transition-colors text-left"
+                                >
+                                    <span className="truncate">{opt.label}</span>
+                                    {isSelected && (
+                                        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" className="text-white flex-shrink-0" aria-hidden="true">
+                                            <path d="M3.2 8.5L6.5 11.8L13 4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                                        </svg>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
 
 const SetupScreen = ({ 
     setupKeys = [''], 
@@ -59,7 +128,6 @@ const SetupScreen = ({
     const firstInputRef = useRef(null);
 
     useEffect(() => {
-        // Adding a slight delay helps ensure focus is captured after native confirm dialogs or window resizing
         const timeoutId = setTimeout(() => {
             if (window.electron?.focusWindow) {
                 window.electron.focusWindow();
@@ -73,225 +141,265 @@ const SetupScreen = ({
         return () => clearTimeout(timeoutId);
     }, []);
 
+    const fallbackOptions = [
+        { value: 'auto', label: 'Auto (All Saved Providers)' },
+        { value: 'none', label: 'None' },
+        ...Object.entries(PROVIDER_INFO)
+            .filter(([id]) => id !== provider)
+            .map(([id, info]) => ({ value: id, label: `${info.label} Only` })),
+    ];
+
+    const searchOptions = [
+        { value: 'keyless', label: 'Keyless (Wiki / DDG)' },
+        { value: 'tavily', label: 'Tavily (1,000/mo free)' },
+        { value: 'serper', label: 'Serper (2,500 free)' },
+        { value: 'none', label: 'Disabled' },
+    ];
+
     return (
-        <div className="flex flex-col h-screen select-none bg-neutral-900 text-white relative">
-            {/* Glassmorphic Header */}
+        <div className="flex flex-col h-screen select-none bg-[#101012] text-[#f4f4f6] relative rounded-lg border border-white/[0.08] overflow-hidden">
+            {/* Minimal Drag Header */}
             <div 
-                className="absolute top-0 left-0 right-0 h-11 bg-neutral-900/40 backdrop-blur-md flex items-center justify-between px-4 z-[100] border-b border-white/5" 
+                className="h-10 bg-[#141417]/80 backdrop-blur-md flex items-center justify-between px-4 z-[100] border-b border-white/[0.06] shrink-0" 
                 style={{ WebkitAppRegion: 'drag', cursor: 'move' }}
             >
-                {/* Left: Status Dot & Label */}
-                <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 rounded-full bg-yellow-500 glow-yellow" />
-                    <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-[0.2em] font-medium">System Configuration</span>
-                </div>
+                <span className="text-[10.5px] font-medium text-[#8e8d95] uppercase tracking-[0.18em]">
+                    System Configuration
+                </span>
 
-                {/* Right: Window Controls */}
-                <div className="flex items-center no-drag" style={{ WebkitAppRegion: 'no-drag' }}>
-                    <div className="flex items-center border-l border-white/10 pl-2">
-                        <button 
-                            onClick={() => window.electron?.minimize()} 
-                            className="text-neutral-500 hover:text-emerald-400 p-1.5 transition-all duration-200 rounded-md"
-                        >
-                            <MinusIcon />
-                        </button>
-                        <button 
-                            onClick={() => window.electron?.closeApp()} 
-                            className="text-neutral-500 hover:text-red-400 p-1.5 transition-all duration-200 rounded-md"
-                        >
-                            <XIcon />
-                        </button>
-                    </div>
+                <div className="flex items-center gap-0.5 no-drag" style={{ WebkitAppRegion: 'no-drag' }}>
+                    <button 
+                        type="button"
+                        onClick={() => window.electron?.minimize()} 
+                        aria-label="Minimize window"
+                        className="text-[#8e8d95] hover:text-white hover:bg-white/10 p-1.5 transition-colors rounded-md"
+                    >
+                        <MinusIcon />
+                    </button>
+                    <button 
+                        type="button"
+                        onClick={() => window.electron?.closeApp()} 
+                        aria-label="Close application"
+                        className="text-[#8e8d95] hover:text-red-400 hover:bg-white/10 p-1.5 transition-colors rounded-md"
+                    >
+                        <XIcon />
+                    </button>
                 </div>
             </div>
             
             {/* Scrollable Content Area */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar pt-11 flex justify-center items-start">
-                <div className="bg-neutral-800 p-8 py-4 my-auto mt-8 mb-8 rounded-xl shadow-2xl border border-neutral-700 w-[24rem] transform transition-all relative z-10 shrink-0">
-                    <h2 className="text-2xl font-bold mb-1 text-center bg-gradient-to-r from-emerald-400 to-emerald-600 bg-clip-text text-transparent">Zninja Setup</h2>
-
-                <div className="h-0.5 w-12 bg-emerald-500 mx-auto mb-3 rounded-full opacity-50" />
-                <p className="text-neutral-400 text-xs mb-3 text-center leading-relaxed">
-                    {(PROVIDER_INFO[provider] || PROVIDER_INFO.gemini).hint}
-                </p>
-
-                <div className="grid grid-cols-3 gap-1.5 mb-3 bg-neutral-900 p-1 rounded-lg border border-neutral-700" style={{ WebkitAppRegion: 'no-drag' }}>
-                    {Object.entries(PROVIDER_INFO).map(([id, info]) => (
-                        <button
-                            key={id}
-                            type="button"
-                            onClick={() => setProvider(id)}
-                            className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
-                                provider === id
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
-                            }`}
-                        >
-                            {info.label}
-                        </button>
-                    ))}
-                </div>
-
-                
-                <form onSubmit={onSave} style={{ WebkitAppRegion: 'no-drag' }} className="space-y-4">
-                    <div className="max-h-[200px] overflow-y-auto pr-2 space-y-3 custom-scrollbar">
-                        {setupKeys.map((key, index) => (
-                            <div key={index} className="flex gap-2 group">
-                                <div className="flex-1 relative">
-                                    <input 
-                                        ref={index === 0 ? firstInputRef : null}
-                                        type="password" 
-                                        value={key} 
-                                        onChange={(e) => handleKeyChange(index, e.target.value)} 
-                                        placeholder={`API Key #${index + 1}`}
-                                        className={`w-full bg-neutral-900 border rounded px-4 py-2.5 text-xs focus:outline-none transition-colors duration-200 ${invalidSlots.includes(index) ? 'border-red-500 focus:border-red-400' : 'border-neutral-600 focus:border-emerald-500'}`}
-                                        autoFocus={index === 0}
-                                    />
-                                    {invalidSlots.includes(index) && (
-                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-red-400 font-medium">Invalid Key</span>
-                                    )}
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => handleRemoveKey(index)}
-                                    className="p-2 text-neutral-500 hover:text-red-400 transition-colors"
-                                >
-                                    <TrashIcon />
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-
-                    <button 
-                        type="button"
-                        onClick={handleAddKey}
-                        className="w-full py-2 border border-dashed border-neutral-600 rounded text-xs text-neutral-400 hover:text-emerald-400 hover:border-emerald-500/50 transition-all flex items-center justify-center gap-2 mt-2"
-                    >
-                        <PlusIcon size={12} /> Add Alternative Key
-                    </button>
-
-                    <div className="pt-2 border-t border-neutral-700/70 space-y-2">
-                        <div className="flex items-center justify-between">
-                            <span className="text-[11px] text-neutral-400">Backup Fallback</span>
-                            <select
-                                value={fallbackProvider}
-                                onChange={(e) => setFallbackProvider(e.target.value)}
-                                className="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-[11px] text-neutral-200 focus:outline-none focus:border-emerald-500"
-                            >
-                                <option value="auto">Auto (All Saved Providers)</option>
-                                <option value="none">None</option>
-                                {Object.entries(PROVIDER_INFO)
-                                    .filter(([id]) => id !== provider)
-                                    .map(([id, info]) => (
-                                        <option key={id} value={id}>{info.label} Only</option>
-                                    ))}
-                            </select>
-                        </div>
-                        {fallbackProvider !== 'auto' && fallbackProvider !== 'none' && fallbackProvider !== provider && (
-                            <input
-                                type="password"
-                                value={fallbackKey}
-                                onChange={(e) => setFallbackKey(e.target.value)}
-                                placeholder={`${PROVIDER_INFO[fallbackProvider]?.label || ''} Backup API Key (optional if saved in tab)`}
-                                className="w-full bg-neutral-900 border border-neutral-600 focus:border-emerald-500 rounded px-3 py-2 text-xs focus:outline-none transition-colors"
-                            />
-                        )}
-                    </div>
-
-                    <div className="pt-2 border-t border-neutral-700/70 space-y-2">
-                        <div className="flex items-center justify-between">
-                            <span className="text-[11px] text-neutral-400">Web Search & Deep Research</span>
-                            <select
-                                value={searchProvider}
-                                onChange={(e) => setSearchProvider(e.target.value)}
-                                className="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-[11px] text-neutral-200 focus:outline-none focus:border-emerald-500"
-                            >
-                                <option value="keyless">Keyless (Wiki / DDG)</option>
-                                <option value="tavily">Tavily (1,000/mo free)</option>
-                                <option value="serper">Serper (2,500 free)</option>
-                                <option value="none">Disabled</option>
-                            </select>
-                        </div>
-                        {(searchProvider === 'tavily' || searchProvider === 'serper') && (
-                            <div className="space-y-1">
-                                <input
-                                    type="password"
-                                    value={searchApiKey}
-                                    onChange={(e) => setSearchApiKey(e.target.value)}
-                                    placeholder={`${searchProvider === 'tavily' ? 'Tavily' : 'Serper'} API Key`}
-                                    className="w-full bg-neutral-900 border border-neutral-600 focus:border-emerald-500 rounded px-3 py-2 text-xs focus:outline-none transition-colors"
-                                />
-                                <div className="text-right">
-                                    <a
-                                        href={searchProvider === 'tavily' ? 'https://app.tavily.com/home' : 'https://serper.dev/api-keys'}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="text-[10px] text-blue-400 hover:underline opacity-80"
-                                    >
-                                        Get Free Search Key &rarr;
-                                    </a>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Encryption Toggle */}
-                    <div className="pt-4 pb-2 border-t border-neutral-700 mt-4">
-                        <div className="flex items-center justify-between mb-2">
-                             <span className="text-xs font-medium text-neutral-300">Secure Encryption</span>
-                             <button 
-                                type="button"
-                                onClick={() => setIsEncrypted(!isEncrypted)}
-                                className={`w-10 h-5 rounded-full relative transition-colors duration-200 ${isEncrypted ? 'bg-emerald-600' : 'bg-neutral-600'}`}
-                             >
-                                 <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all duration-200 ${isEncrypted ? 'left-6' : 'left-1'}`} />
-                             </button>
-                        </div>
-                        <p className="text-[9px] text-neutral-500 leading-tight">
-                            Encrypts keys using OS-level security (DPAPI/Keychain). 
-                            <span className="text-amber-500/80"> Note: This may slightly affect startup performance.</span>
+            <div className="flex-1 overflow-y-auto custom-scrollbar px-4 py-5 flex justify-center items-start">
+                <div
+                    style={{
+                        background: 'linear-gradient(160deg, #1f1f22 0%, #141416 100%)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        boxShadow: '0 24px 56px -12px rgba(0, 0, 0, 0.8), 0 1px 0 0 rgba(255, 255, 255, 0.06) inset',
+                    }}
+                    className="p-6 rounded-2xl w-full max-w-[390px] my-auto relative z-10 shrink-0"
+                >
+                    <div className="text-center mb-4">
+                        <h2 className="text-lg font-semibold text-[#f4f4f6] tracking-tight">ZNinja Setup</h2>
+                        <p className="text-[#8e8d95] text-[11.5px] mt-1 leading-relaxed">
+                            {(PROVIDER_INFO[provider] || PROVIDER_INFO.gemini).hint}
                         </p>
                     </div>
-                    
-                    {setupError && <div className="text-red-400 text-[10px] text-center">{setupError}</div>}
-                    
-                    <button 
-                        type="submit" 
-                        disabled={isValidating}
-                        className={`w-full bg-gradient-to-r from-emerald-600 via-emerald-900 to-emerald-600 bg-[length:200%_100%] transition-all duration-500 text-white font-medium py-3 px-4 rounded text-sm  mt-4 shadow-lg shadow-emerald-900/20 ${isValidating ? 'opacity-70 cursor-not-allowed' : 'hover:bg-right'}`}
+
+                    {/* Provider Segmented Tabs */}
+                    <div
+                        className="grid grid-cols-3 gap-1 mb-4 bg-black/40 p-1 rounded-xl border border-white/[0.06]"
+                        style={{ WebkitAppRegion: 'no-drag' }}
                     >
-                        {isValidating ? (
-                            <span className="flex items-center justify-center gap-2">
-                                <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
-                                Activating...
-                            </span>
-                        ) : 'Activate Runtime'}
-                    </button>
-                    
-                    <div className="flex items-center justify-between pt-2">
-                        <a
-                            href={(PROVIDER_INFO[provider] || PROVIDER_INFO.gemini).keyUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[10px] text-blue-400 hover:underline hover:text-blue-300 opacity-70"
-                        >
-                            Get Free API Key here &rarr;
-                        </a>
-                        {onClearAll && (
-                            <button
-                                type="button"
-                                onClick={onClearAll}
-                                className="text-[10px] text-neutral-500 hover:text-red-400 transition-colors"
-                            >
-                                Clear All Keys
-                            </button>
-                        )}
+                        {Object.entries(PROVIDER_INFO).map(([id, info]) => {
+                            const active = provider === id;
+                            return (
+                                <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => setProvider(id)}
+                                    className={`py-1.5 px-2 text-xs font-medium rounded-lg inline-flex items-center justify-center gap-1.5 transition-all ${
+                                        active
+                                            ? 'bg-[#26262c] border border-white/[0.11] text-[#f4f4f6] shadow-sm'
+                                            : 'border border-transparent text-[#8e8d95] hover:text-[#f4f4f6]'
+                                    }`}
+                                >
+                                    <span className="w-3.5 h-3.5 flex items-center justify-center flex-shrink-0">
+                                        <ModelLogo provider={id} />
+                                    </span>
+                                    <span>{info.label}</span>
+                                </button>
+                            );
+                        })}
                     </div>
-                </form>
-            </div>
+
+                    <form onSubmit={onSave} style={{ WebkitAppRegion: 'no-drag' }} className="space-y-3.5">
+                        {/* API Keys List */}
+                        <div className="max-h-[176px] overflow-y-auto pr-1 space-y-2 custom-scrollbar">
+                            {setupKeys.map((key, index) => (
+                                <div key={index} className="flex items-center gap-1.5">
+                                    <div className="flex-1 relative">
+                                        <input 
+                                            ref={index === 0 ? firstInputRef : null}
+                                            type="password" 
+                                            value={key} 
+                                            onChange={(e) => handleKeyChange(index, e.target.value)} 
+                                            placeholder={`API Key #${index + 1}`}
+                                            className={`w-full bg-[#101013] border rounded-lg px-3 py-2 text-xs text-[#f4f4f6] placeholder:text-[#6e6d76] focus:outline-none transition-colors ${
+                                                invalidSlots.includes(index)
+                                                    ? 'border-red-500/80 focus:border-red-400'
+                                                    : 'border-white/[0.09] focus:border-white/30'
+                                            }`}
+                                            autoFocus={index === 0}
+                                        />
+                                        {invalidSlots.includes(index) && (
+                                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-red-400 font-medium">
+                                                Invalid Key
+                                            </span>
+                                        )}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleRemoveKey(index)}
+                                        aria-label="Remove API key"
+                                        className="p-2 text-[#6e6d76] hover:text-red-400 hover:bg-white/[0.04] rounded-lg transition-colors"
+                                    >
+                                        <TrashIcon />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+
+                        <button 
+                            type="button"
+                            onClick={handleAddKey}
+                            className="w-full py-2 border border-dashed border-white/[0.12] hover:border-white/25 rounded-lg text-xs text-[#8e8d95] hover:text-[#f4f4f6] transition-all flex items-center justify-center gap-1.5"
+                        >
+                            <PlusIcon size={12} /> Add Alternative Key
+                        </button>
+
+                        {/* Backup Fallback */}
+                        <div className="pt-2.5 border-t border-white/[0.07] space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11.5px] text-[#8e8d95]">Backup Fallback</span>
+                                <SetupSelect
+                                    value={fallbackProvider}
+                                    onChange={setFallbackProvider}
+                                    options={fallbackOptions}
+                                    ariaLabel="Backup Fallback Provider"
+                                />
+                            </div>
+                            {fallbackProvider !== 'auto' && fallbackProvider !== 'none' && fallbackProvider !== provider && (
+                                <input
+                                    type="password"
+                                    value={fallbackKey}
+                                    onChange={(e) => setFallbackKey(e.target.value)}
+                                    placeholder={`${PROVIDER_INFO[fallbackProvider]?.label || ''} Backup API Key (optional)`}
+                                    className="w-full bg-[#101013] border border-white/[0.09] focus:border-white/30 rounded-lg px-3 py-2 text-xs text-[#f4f4f6] placeholder:text-[#6e6d76] focus:outline-none transition-colors"
+                                />
+                            )}
+                        </div>
+
+                        {/* Web Search & Deep Research */}
+                        <div className="pt-2.5 border-t border-white/[0.07] space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11.5px] text-[#8e8d95]">Web Search &amp; Research</span>
+                                <SetupSelect
+                                    value={searchProvider}
+                                    onChange={setSearchProvider}
+                                    options={searchOptions}
+                                    ariaLabel="Web Search Provider"
+                                />
+                            </div>
+                            {(searchProvider === 'tavily' || searchProvider === 'serper') && (
+                                <div className="space-y-1">
+                                    <input
+                                        type="password"
+                                        value={searchApiKey}
+                                        onChange={(e) => setSearchApiKey(e.target.value)}
+                                        placeholder={`${searchProvider === 'tavily' ? 'Tavily' : 'Serper'} API Key`}
+                                        className="w-full bg-[#101013] border border-white/[0.09] focus:border-white/30 rounded-lg px-3 py-2 text-xs text-[#f4f4f6] placeholder:text-[#6e6d76] focus:outline-none transition-colors"
+                                    />
+                                    <div className="text-right">
+                                        <a
+                                            href={searchProvider === 'tavily' ? 'https://app.tavily.com/home' : 'https://serper.dev/api-keys'}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-[10.5px] text-[#8e8d95] hover:text-white transition-colors"
+                                        >
+                                            Get Free Search Key &rarr;
+                                        </a>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Encryption Toggle */}
+                        <div className="pt-2.5 border-t border-white/[0.07]">
+                            <div className="flex items-center justify-between mb-1">
+                                <span className="text-xs font-medium text-[#f4f4f6]">Secure Encryption</span>
+                                <button 
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={isEncrypted}
+                                    aria-label="Toggle secure encryption"
+                                    onClick={() => setIsEncrypted(!isEncrypted)}
+                                    className={`w-9 h-[20px] rounded-full p-[2px] inline-flex items-center transition-colors duration-200 ${
+                                        isEncrypted ? 'bg-white' : 'bg-[#3f3f46]'
+                                    }`}
+                                >
+                                    <span
+                                        className={`w-4 h-4 rounded-full shadow-sm transition-transform duration-200 ${
+                                            isEncrypted ? 'translate-x-4 bg-[#141416]' : 'translate-x-0 bg-white'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
+                            <p className="text-[10px] text-[#6e6d76] leading-snug">
+                                Encrypts keys with OS security (DPAPI/Keychain). May slightly affect startup speed.
+                            </p>
+                        </div>
+                        
+                        {setupError && (
+                            <div className="text-red-400 text-[11px] text-center bg-red-500/10 border border-red-500/20 rounded-lg py-1.5 px-2">
+                                {setupError}
+                            </div>
+                        )}
+                        
+                        <button 
+                            type="submit" 
+                            disabled={isValidating}
+                            className={`w-full bg-white text-neutral-950 hover:bg-neutral-200 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all active:scale-[0.99] shadow-lg ${
+                                isValidating ? 'opacity-60 cursor-not-allowed' : ''
+                            }`}
+                        >
+                            {isValidating ? (
+                                <span className="flex items-center justify-center gap-2">
+                                    <span className="w-3.5 h-3.5 border-2 border-neutral-900 border-t-transparent rounded-full animate-spin" />
+                                    Activating...
+                                </span>
+                            ) : 'Activate Runtime'}
+                        </button>
+                        
+                        <div className="flex items-center justify-between pt-1">
+                            <a
+                                href={(PROVIDER_INFO[provider] || PROVIDER_INFO.gemini).keyUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[10.5px] text-[#8e8d95] hover:text-white transition-colors"
+                            >
+                                Get Free API Key &rarr;
+                            </a>
+                            {onClearAll && (
+                                <button
+                                    type="button"
+                                    onClick={onClearAll}
+                                    className="text-[10.5px] text-[#6e6d76] hover:text-red-400 transition-colors"
+                                >
+                                    Clear All Keys
+                                </button>
+                            )}
+                        </div>
+                    </form>
+                </div>
             </div>
             <ResizeHandle />
         </div>

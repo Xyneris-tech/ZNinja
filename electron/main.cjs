@@ -340,8 +340,30 @@ function createWindow() {
         win.webContents.send('update-ready', info);
     });
 
-    ipcMain.handle('check-for-update', () => {
-        return autoUpdater.checkForUpdates();
+    ipcMain.handle('check-for-update', async () => {
+        if (!app.isPackaged) {
+            // electron-updater silently skips when unpackaged without emitting an event
+            win.webContents.send('update-not-available');
+            return { skipped: true };
+        }
+        try {
+            const timeoutPromise = new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('net::err_connection_timed_out')), 8000)
+            );
+            const result = await Promise.race([autoUpdater.checkForUpdates(), timeoutPromise]);
+            if (!result) {
+                win.webContents.send('update-not-available');
+            }
+            return result;
+        } catch (err) {
+            const msg = (err?.message || '').toLowerCase();
+            if (msg.includes('timed_out') || msg.includes('404') || msg.includes('not found')) {
+                win.webContents.send('update-not-available');
+                return null;
+            }
+            win.webContents.send('update-error', err?.message || 'Update check failed');
+            return null;
+        }
     });
 
     ipcMain.handle('download-update', () => {

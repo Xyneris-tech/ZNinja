@@ -74,11 +74,25 @@ const MessageItem = memo(({ msg }) => {
 
     return (
         <div className={`text-sm flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`px-3 py-2 rounded-lg max-w-[90%] min-w-0 break-words overflow-hidden ${
-                msg.role === 'user' 
-                ? 'bg-emerald-500/30' 
-                : (msg.isStreaming && !msg.text) ? 'bg-transparent' : 'bg-zinc-800/50'
-            }`}>
+            <div
+                style={msg.role === 'user' ? {
+                    background: 'linear-gradient(145deg, #f4f4f4 0%, #d8d8d8 55%, #c0c0c0 100%)',
+                    border: '1px solid rgba(255, 255, 255, 0.65)',
+                    boxShadow: '0 8px 24px -6px rgba(0, 0, 0, 0.45), 0 1px 0 0 rgba(255, 255, 255, 0.9) inset',
+                } : (msg.isStreaming && !msg.text) ? undefined : {
+                    background: 'linear-gradient(160deg, #1f1f22 0%, #141416 100%)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    boxShadow: '0 22px 48px -10px rgba(0, 0, 0, 0.75), 0 1px 0 0 rgba(255, 255, 255, 0.06) inset',
+                    backdropFilter: 'blur(18px)',
+                }}
+                className={`min-w-0 break-words overflow-hidden ${
+                    msg.role === 'user' 
+                    ? 'px-3.5 py-2 rounded-lg max-w-[85%] text-neutral-950 font-medium' 
+                    : (msg.isStreaming && !msg.text)
+                      ? 'px-1 py-1 bg-transparent max-w-[90%] text-[#e4e4e8]'
+                      : 'px-3.5 py-2.5 rounded-lg max-w-[90%] text-[#e4e4e8]'
+                }`}
+            >
                 {msg.images
                     ? msg.images.map((img, i) => <MediaAttachment key={i} src={img} alt={`Attachment ${i}`} />)
                     : msg.image && <MediaAttachment src={msg.image} alt="Attachment" />}
@@ -91,7 +105,7 @@ const MessageItem = memo(({ msg }) => {
                                     <details className="group" open={msg.isStreaming && !msg.text}>
                                         <summary className="flex items-center justify-between px-3 py-2 text-xs font-medium text-neutral-400 hover:text-white/80 cursor-pointer list-none select-none transition-all duration-200">
                                             <div className="flex items-center gap-2">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-emerald-400 animate-pulse"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-white/80 animate-pulse"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                                                 <span>{msg.isStreaming && !msg.text ? "Thinking..." : "Thinking Process"}</span>
                                             </div>
                                             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-neutral-500 group-open:rotate-180 transition-transform duration-200"><polyline points="6 9 12 15 18 9" /></svg>
@@ -125,7 +139,7 @@ const MessageItem = memo(({ msg }) => {
                                             {msg.isStreaming ? msg.text : cleanResearchSteps(msg.text)}
                                         </LazyMarkdown>
                                         {msg.isStreaming && (
-                                            <span className="inline-block w-2 h-4 ml-1 bg-emerald-500 animate-pulse align-middle"></span>
+                                            <span className="inline-block w-1.5 h-4 ml-1 bg-white/80 animate-pulse align-middle"></span>
                                         )}
                                     </div>
                                 )
@@ -133,7 +147,36 @@ const MessageItem = memo(({ msg }) => {
                         </div>
                     </React.Suspense>
                 ) : (
-                    <span>{msg.text}</span>
+                    (() => {
+                        const match = typeof msg.text === 'string' && msg.text.match(/^\[(Search|Research):\s*([\s\S]*)\]$/i);
+                        if (!match) return <span className="block leading-snug">{msg.text}</span>;
+                        const mode = match[1].toLowerCase();
+                        const cleanText = match[2];
+                        return (
+                            <span className="flex flex-wrap items-center gap-1.5 leading-snug">
+                                <span className="inline-flex items-center text-neutral-700" aria-label={mode === 'search' ? 'Web Search' : 'Deep Research'}>
+                                    {mode === 'search' ? (
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                            <circle cx="12" cy="12" r="10" />
+                                            <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+                                            <path d="M2 12h20" />
+                                        </svg>
+                                    ) : (
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                            <path d="m10.065 12.493-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.265l13.504-4.44" />
+                                            <path d="m13.56 11.747 4.332-.924" />
+                                            <path d="m16 21-3.105-6.21" />
+                                            <path d="M16.485 5.94a2 2 0 0 1 1.455-2.425l1.09-.272a1 1 0 0 1 1.212.727l1.515 6.06a1 1 0 0 1-.727 1.213l-1.09.272a2 2 0 0 1-2.425-1.455z" />
+                                            <path d="m6.158 8.633 1.114 4.456" />
+                                            <path d="m8 21 3.105-6.21" />
+                                            <circle cx="12" cy="13" r="2" />
+                                        </svg>
+                                    )}
+                                </span>
+                                {cleanText && <span>{cleanText}</span>}
+                            </span>
+                        );
+                    })()
                 )}
             </div>
         </div>

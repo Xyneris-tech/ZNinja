@@ -459,7 +459,13 @@ function App() {
   const checkForUpdates = async () => {
     if (window.electron && window.electron.checkForUpdate) {
         setUpdateStatus('checking');
-        await window.electron.checkForUpdate();
+        try {
+            await window.electron.checkForUpdate();
+        } catch (err) {
+            console.error('Update check failed:', err);
+            setUpdateStatus('error');
+            setTimeout(() => setUpdateStatus('idle'), 4000);
+        }
     }
   };
 
@@ -814,65 +820,83 @@ function App() {
       )}
       <div className="flex h-screen bg-neutral-900/50 text-white rounded-lg border border-neutral-700 shadow-2xl overflow-hidden backdrop-blur-sm relative">
         
-        {/* Update Notification - Micro Pill Design */}
+        {/* Update Notification Pill */}
         {updateStatus !== 'idle' && (
           <div className="absolute top-[52px] left-1/2 z-[110] animate-slide-down-pill pointer-events-auto">
-              <div className="glass-morphism rounded-full px-2.5 py-1 shadow-[0_10px_25px_rgba(0,0,0,0.6)] ring-1 ring-white/20 flex items-center gap-2.5 overflow-hidden">
-                  {/* Micro Progress Bar */}
+              <div
+                style={{
+                  background: 'linear-gradient(160deg, #1f1f22 0%, #141416 100%)',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  boxShadow: '0 16px 36px -8px rgba(0, 0, 0, 0.75), 0 1px 0 0 rgba(255, 255, 255, 0.06) inset',
+                }}
+                className="relative rounded-full px-3 py-1.5 backdrop-blur-[18px] flex items-center gap-2 overflow-hidden"
+              >
+                  {/* Monochrome Progress Bar */}
                   {(updateStatus === 'checking' || updateStatus === 'downloading') && (
-                      <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-white/5 overflow-hidden">
-                          <div className={`h-full ${updateStatus === 'checking' ? 'bg-blue-400 animate-loading w-1/4' : 'bg-emerald-400 transition-all duration-300'}`} 
+                      <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-white/5 overflow-hidden">
+                          <div className={`h-full bg-white/75 ${updateStatus === 'checking' ? 'animate-loading w-1/4' : 'transition-all duration-300'}`} 
                                style={updateStatus === 'downloading' ? { width: `${downloadProgress}%` } : {}} />
                       </div>
                   )}
 
-                  {/* Status Dot with Glow */}
-                  <div className={`w-1.5 h-1.5 rounded-full relative ${
-                      updateStatus === 'checking' ? 'bg-blue-500 animate-pulse' :
-                      updateStatus === 'available' ? 'bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.5)]' :
-                      updateStatus === 'downloading' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.5)]' :
-                      updateStatus === 'ready' ? 'bg-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.5)] animate-pulse' :
-                      updateStatus === 'up-to-date' ? 'bg-emerald-400' :
-                      'bg-red-400'
-                  }`}>
-                      {(updateStatus === 'available' || updateStatus === 'ready') && (
-                          <div className="absolute inset-0 rounded-full animate-ping opacity-20 bg-current" />
-                      )}
-                  </div>
+                  {/* State Icon (no status dot) */}
+                  {(updateStatus === 'checking' || updateStatus === 'downloading') ? (
+                      <span className="w-3 h-3 border-[1.5px] border-white/80 border-t-transparent rounded-full animate-spin flex-shrink-0" aria-hidden="true" />
+                  ) : updateStatus === 'up-to-date' ? (
+                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" className="text-white/90 flex-shrink-0" aria-hidden="true">
+                          <path d="M3.2 8.5L6.5 11.8L13 4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                  ) : updateStatus === 'error' ? (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400 flex-shrink-0" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="8" x2="12" y2="12" />
+                          <line x1="12" y1="16" x2="12.01" y2="16" />
+                      </svg>
+                  ) : (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-white flex-shrink-0" aria-hidden="true">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>
+                  )}
 
-                  {/* Status Text (Micro) */}
-                  <span className="text-[10px] font-bold text-white/80  tracking-widest whitespace-nowrap">
-                      {updateStatus === 'checking' && "Checking Updates..."}
-                      {updateStatus === 'available' && "Update Found"}
+                  {/* Status Text */}
+                  <span className="text-[11px] font-medium text-[#f4f4f6] whitespace-nowrap">
+                      {updateStatus === 'checking' && "Checking updates..."}
+                      {updateStatus === 'available' && "Update available"}
                       {updateStatus === 'downloading' && `Downloading ${downloadProgress}%`}
-                      {updateStatus === 'ready' && "Restart Ready"}
-                      {updateStatus === 'up-to-date' && "ZNinja is All Updated!"}
-                      {updateStatus === 'error' && "Failed"}
+                      {updateStatus === 'ready' && "Restart to update"}
+                      {updateStatus === 'up-to-date' && "Up to date"}
+                      {updateStatus === 'error' && "Update failed"}
                   </span>
 
-                  {/* Contextual Action Button */}
-                  <div className="flex items-center gap-2 border-l border-white/10 pl-2">
+                  {/* Contextual Action & Dismiss */}
+                  <div className="flex items-center gap-1.5 border-l border-white/10 pl-2">
                       {updateStatus === 'available' && (
                           <button 
+                              type="button"
                               onClick={downloadUpdate}
-                              className="text-emerald-400 hover:text-emerald-300 text-[10px] font-black uppercase tracking-tighter transition-colors active:scale-90"
+                              className="bg-white text-neutral-950 hover:bg-neutral-200 px-2 py-0.5 rounded-full text-[10.5px] font-semibold transition-colors active:scale-95"
                           >
                               Get
                           </button>
                       )}
                       {updateStatus === 'ready' && (
                           <button 
+                              type="button"
                               onClick={() => window.electron.installUpdate()}
-                              className="text-blue-400 hover:text-blue-300 text-[10px] font-black uppercase tracking-tighter transition-colors active:scale-90"
+                              className="bg-white text-neutral-950 hover:bg-neutral-200 px-2 py-0.5 rounded-full text-[10.5px] font-semibold transition-colors active:scale-95"
                           >
-                              Now
+                              Restart
                           </button>
                       )}
                       <button 
+                          type="button"
                           onClick={() => setUpdateStatus('idle')}
-                          className="text-white/30 hover:text-white transition-colors"
+                          className="text-white/40 hover:text-white transition-colors p-0.5"
+                          aria-label="Dismiss update notification"
                       >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                          <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                       </button>
                   </div>
               </div>

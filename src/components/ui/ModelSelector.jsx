@@ -305,7 +305,7 @@ export const ModelSelector = ({
   }
 
   return (
-    <div ref={containerRef} className="relative inline-flex items-center min-w-0">
+    <div ref={containerRef} className="relative flex items-center min-w-0 shrink">
       {!isSmartMode ? (
         <button
           type="button"
@@ -318,7 +318,7 @@ export const ModelSelector = ({
               ? `Select model: ${formatModelDisplayName(selectedModel)} (${activeEffort})`
               : `Select model: ${formatModelDisplayName(selectedModel)}`
           }
-          className="h-[26px] rounded-md px-2 inline-flex items-center gap-1.5 bg-transparent hover:bg-white/[0.045] border border-transparent hover:border-white/[0.075] text-[11.5px] font-medium text-[#f4f4f6] transition-all duration-200 max-w-[165px] sm:max-w-[215px] disabled:opacity-50 disabled:pointer-events-none"
+          className="h-[26px] rounded-md px-2 inline-flex items-center gap-1.5 bg-transparent hover:bg-white/[0.045] border border-transparent hover:border-white/[0.075] text-[11.5px] font-medium text-[#f4f4f6] transition-all duration-200 max-w-full min-w-0 overflow-hidden disabled:opacity-50 disabled:pointer-events-none"
         >
           <span className="w-3.5 h-3.5 flex items-center justify-center flex-shrink-0">
             <ModelLogo modelId={selectedModel} provider={activeProvider} />

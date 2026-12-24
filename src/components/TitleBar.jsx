@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { 
     ClockIcon, PlusIcon, MinusIcon, XIcon, GhostIcon, 
     NinjaIcon, ResetIcon, ClipboardIcon, BrainIcon, KeyboardIcon,
-    DownloadIcon
+    DownloadIcon, BuddyIcon
 } from './Icons';
 import Tooltip from './ui/tooltip';
 
@@ -23,7 +23,8 @@ const TitleBar = ({
     toggleGhostTyping,
     isGhostTyping,
     checkForUpdates,
-    updateStatus
+    updateStatus,
+    onEnterBuddyMode
 }) => {
     const [missingPerms, setMissingPerms] = useState([]);
 
@@ -173,6 +174,15 @@ const TitleBar = ({
 
                 {/* Window Controls */}
                 <div className="flex items-center ml-2 border-l border-white/10 pl-2">
+                    <Tooltip content="Buddy Mode" side="bottom">
+                        <button
+                            onClick={onEnterBuddyMode}
+                            aria-label="Enter Buddy Mode"
+                            className="text-neutral-500 hover:text-white hover:bg-white/10 rounded-md p-1.5 transition-colors"
+                        >
+                            <BuddyIcon />
+                        </button>
+                    </Tooltip>
                     <button 
                         onClick={() => window.electron?.minimize()} 
                         className="text-neutral-500 hover:text-emerald-400 rounded-md p-1.5 transition-colors"

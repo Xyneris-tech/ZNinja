@@ -1,4 +1,4 @@
-﻿@tailwind base;
+@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
@@ -60,13 +60,23 @@ textarea::-webkit-scrollbar-thumb:hover {
 }
 
 @keyframes loading {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(300%); }
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(300%);
+  }
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes scaleIn {
@@ -74,6 +84,7 @@ textarea::-webkit-scrollbar-thumb:hover {
     opacity: 0;
     transform: scale(0.95);
   }
+
   to {
     opacity: 1;
     transform: scale(1);
@@ -100,10 +111,233 @@ textarea::-webkit-scrollbar-thumb:hover {
 }
 
 @keyframes slide-down-pill {
-  0% { transform: translate(-50%, -100%) scale(0.9); opacity: 0; }
-  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+  0% {
+    transform: translate(-50%, -100%) scale(0.9);
+    opacity: 0;
+  }
+
+  100% {
+    transform: translate(-50%, 0) scale(1);
+    opacity: 1;
+  }
 }
 
 .animate-slide-down-pill {
   animation: slide-down-pill 0.6s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+@keyframes buddy-float {
+
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes buddy-hop {
+
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+
+  35% {
+    transform: translateY(-7px) scale(1.04);
+  }
+
+  65% {
+    transform: translateY(-1px) scale(0.98);
+  }
+}
+
+@keyframes buddy-sway {
+
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes buddy-blink {
+
+  0%,
+  44%,
+  48%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  46% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes buddy-scan {
+
+  0%,
+  100% {
+    transform: translateX(-2px);
+  }
+
+  50% {
+    transform: translateX(2px);
+  }
+}
+
+.buddy-float {
+  animation: buddy-float 3.2s ease-in-out infinite;
+}
+
+.buddy-hop {
+  animation: buddy-hop 1.4s ease-in-out infinite;
+}
+
+.buddy-sway {
+  animation: buddy-sway 2.8s ease-in-out infinite;
+}
+
+.buddy-blink {
+  animation: buddy-blink 4.8s ease-in-out infinite;
+}
+
+.buddy-scan {
+  animation: buddy-scan 1.1s ease-in-out infinite;
+}
+
+@keyframes buddy-shell-enter {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.975);
+    clip-path: inset(0px 0px calc(100% - 96px) calc(100% - 96px) round 48px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    clip-path: inset(0px 0px 0px 0px round 8px);
+  }
+}
+
+@keyframes buddy-shell-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    clip-path: inset(0px 0px 0px 0px round 8px);
+  }
+
+  72% {
+    opacity: 0.92;
+    transform: scale(0.985);
+    clip-path: inset(0px 0px calc(100% - 96px) calc(100% - 96px) round 48px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+    clip-path: inset(0px 0px calc(100% - 96px) calc(100% - 96px) round 48px);
+  }
+}
+
+@keyframes buddy-pet-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes buddy-pet-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  40% {
+    opacity: 1;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes buddy-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes buddy-fade-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.buddy-shell-enter {
+  transform-origin: top right;
+  will-change: clip-path, transform, opacity;
+  animation: buddy-shell-enter 260ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+.buddy-shell-exit {
+  transform-origin: top right;
+  will-change: clip-path, transform, opacity;
+  animation: buddy-shell-exit 230ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  pointer-events: none;
+}
+
+.buddy-pet-enter {
+  transform-origin: center;
+  animation: buddy-pet-enter 240ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+.buddy-pet-exit {
+  transform-origin: center;
+  animation: buddy-pet-exit 150ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .buddy-shell-enter,
+  .buddy-pet-enter {
+    animation-name: buddy-fade-in;
+  }
+
+  .buddy-shell-exit,
+  .buddy-pet-exit {
+    animation-name: buddy-fade-out;
+  }
+
+  .buddy-float,
+  .buddy-hop,
+  .buddy-sway,
+  .buddy-blink,
+  .buddy-scan {
+    animation: none;
+  }
 }

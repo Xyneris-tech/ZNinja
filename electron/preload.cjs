@@ -63,6 +63,13 @@ contextBridge.exposeInMainWorld('electron', {
         ipcRenderer.on('ghost-key', subscription);
         return () => ipcRenderer.removeListener('ghost-key', subscription);
     },
+    setBuddyMode: (enabled) => ipcRenderer.invoke('set-buddy-mode', enabled),
+    moveWindowBy: (dx, dy) => ipcRenderer.send('move-window-by', { dx, dy }),
+    onBuddyEyeOffset: (callback) => {
+        const subscription = (_event, offset) => callback(offset);
+        ipcRenderer.on('buddy-eye-offset', subscription);
+        return () => ipcRenderer.removeListener('buddy-eye-offset', subscription);
+    },
     resizeWindow: (width, height) => ipcRenderer.send('resize-window', { width, height }),
     getWindowSize: () => ipcRenderer.invoke('get-window-size'),
     showConfirm: (message) => ipcRenderer.invoke('show-confirm', message),

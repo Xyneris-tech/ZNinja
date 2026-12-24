@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import SetupScreen from './components/SetupScreen';
 import TitleBar from './components/TitleBar';
+import BuddyPet from './components/BuddyPet';
 import ChatHistorySidebar from './components/ChatHistorySidebar';
 import ChatInterface from './components/ChatInterface';
 import { CanvasContext } from './components/CanvasContext';
@@ -54,6 +55,12 @@ function App() {
   }, [isResizing]);
 
   const [isStealth, setIsStealth] = useState(false);
+  const [isBuddyMode, setIsBuddyMode] = useState(false);
+  const [buddyPhase, setBuddyPhase] = useState('idle'); // 'idle' | 'to-buddy' | 'to-ui'
+  const [hasUnreadDone, setHasUnreadDone] = useState(false);
+  const isBuddyModeRef = useRef(false);
+  const buddyTransitionRef = useRef(false);
+  isBuddyModeRef.current = isBuddyMode;
   const [sessions, setSessions] = useState([]);
   const [currentSessionId, setCurrentSessionId] = useState(null);
   const [messages, setMessages] = useState([{ role: 'system', text: 'ZNinja is Ready.' }]);
@@ -316,6 +323,9 @@ function App() {
 
         if (window.electron.onGeminiDone) {
             unsubs.push(window.electron.onGeminiDone(({ usedModel, finalText }) => {
+                if (isBuddyModeRef.current) {
+                    setHasUnreadDone(true);
+                }
                 setMessages(prev => {
                     const lastMsg = prev[prev.length - 1];
                     if (lastMsg && (lastMsg.isStreaming || lastMsg.role === 'ai')) {
@@ -559,6 +569,36 @@ function App() {
           }
       }
   };
+
+  const toggleBuddyMode = useCallback(async (nextState) => {
+    const target = typeof nextState === 'boolean' ? nextState : !isBuddyModeRef.current;
+    if (buddyTransitionRef.current || target === isBuddyModeRef.current) return;
+
+    buddyTransitionRef.current = true;
+    const exitDelay = target ? 220 : 140;
+    setBuddyPhase(target ? 'to-buddy' : 'to-ui');
+
+    if (!target) {
+      setHasUnreadDone(false);
+    }
+
+    await new Promise(resolve => setTimeout(resolve, exitDelay));
+
+    if (window.electron?.setBuddyMode) {
+      const result = await window.electron.setBuddyMode(target);
+      if (result?.success !== false) {
+        setIsBuddyMode(typeof result?.isBuddyMode === 'boolean' ? result.isBuddyMode : target);
+      }
+    } else {
+      setIsBuddyMode(target);
+    }
+
+    setBuddyPhase(target ? 'idle' : 'enter-ui');
+    setTimeout(() => {
+      buddyTransitionRef.current = false;
+      if (!target) setBuddyPhase('idle');
+    }, 280);
+  }, []);
 
   const toggleStealth = async () => {
     if (window.electron && window.electron.toggleStealth) {
@@ -813,12 +853,26 @@ function App() {
       );
   }
 
+  const isAnyStreaming = messages.some(m => m.isStreaming);
+
+  if (isBuddyMode) {
+      return (
+        <BuddyPet
+            onRestore={() => toggleBuddyMode(false)}
+            isStealth={isStealth}
+            isStreaming={isAnyStreaming}
+            hasUnreadDone={hasUnreadDone}
+            isExiting={buddyPhase === 'to-ui'}
+        />
+      );
+  }
+
   return (
     <CanvasContext.Provider value={{ activeArtifact, canvasOpen, openInCanvas, closeCanvas, canvasMode, setCanvasMode }}>
       {isResizing && (
         <div className="fixed inset-0 z-[9999] cursor-col-resize pointer-events-auto bg-transparent" />
       )}
-      <div className="flex h-screen bg-neutral-900/50 text-white rounded-lg border border-neutral-700 shadow-2xl overflow-hidden backdrop-blur-sm relative">
+      <div className={`flex h-screen bg-neutral-900/50 text-white rounded-lg border border-neutral-700 shadow-2xl overflow-hidden backdrop-blur-sm relative ${buddyPhase === 'to-buddy' ? 'buddy-shell-exit' : buddyPhase === 'enter-ui' ? 'buddy-shell-enter' : ''}`}>
         
         {/* Update Notification Pill */}
         {updateStatus !== 'idle' && (
@@ -933,6 +987,7 @@ function App() {
               setIsClipboardSync={setIsClipboardSync}
               checkForUpdates={checkForUpdates}
               updateStatus={updateStatus}
+              onEnterBuddyMode={() => toggleBuddyMode(true)}
             />
 
             {/* Split Screen Container */}

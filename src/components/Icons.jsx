@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 
 export const ClockIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
@@ -119,5 +119,15 @@ export const ClearIcon = ({ className }) => (
 export const LoaderCircle = ({ className }) => (
   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`animate-spin ${className}`}>
     <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+  </svg>
+);
+
+export const BuddyIcon = ({ className }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M12 3.5C7 3.5 4 7 4 12C4 16.5 6.8 19.5 12 19.5C17.2 19.5 20 16.5 20 12C20 7 17 3.5 12 3.5Z" />
+    <path d="M4.6 9.2H19.4" />
+    <rect x="7" y="11" width="10" height="4.2" rx="2.1" />
+    <circle cx="9.8" cy="13.1" r="0.8" fill="currentColor" stroke="none" />
+    <circle cx="14.2" cy="13.1" r="0.8" fill="currentColor" stroke="none" />
   </svg>
 );

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, desktopCapturer, globalShortcut, clipboard, dialog, session } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, globalShortcut, clipboard, dialog, session, screen } = require('electron');
 const { autoUpdater } = require('electron-updater');
 
 const fs = require('fs');
@@ -83,12 +83,117 @@ function createWindow() {
     }
 
     // --- Window Helpers ---
+    let savedWindowBounds = null;
+    let isBuddyMode = false;
+    let buddyCursorTimer = null;
+    let lastEyeX = 0;
+    let lastEyeY = 0;
+    const BUDDY_SIZE = 96;
+
+    function stopBuddyCursorTracking() {
+        if (buddyCursorTimer) {
+            clearInterval(buddyCursorTimer);
+            buddyCursorTimer = null;
+        }
+        lastEyeX = 0;
+        lastEyeY = 0;
+    }
+
+    function startBuddyCursorTracking() {
+        stopBuddyCursorTracking();
+        buddyCursorTimer = setInterval(() => {
+            if (win.isDestroyed() || !isBuddyMode || !win.isVisible()) return;
+            const cursor = screen.getCursorScreenPoint();
+            const bounds = win.getBounds();
+            const cx = bounds.x + bounds.width / 2;
+            const cy = bounds.y + bounds.height / 2;
+            const dx = cursor.x - cx;
+            const dy = cursor.y - cy;
+            const maxRadius = 260;
+            const nx = Math.max(-1, Math.min(1, dx / maxRadius));
+            const ny = Math.max(-1, Math.min(1, dy / maxRadius));
+            if (Math.abs(nx - lastEyeX) > 0.03 || Math.abs(ny - lastEyeY) > 0.03) {
+                lastEyeX = nx;
+                lastEyeY = ny;
+                win.webContents.send('buddy-eye-offset', { x: nx, y: ny });
+            }
+        }, 65);
+    }
+
+    win.on('closed', () => {
+        stopBuddyCursorTracking();
+    });
+
+    function clampBoundsToDisplay(bounds) {
+        const display = screen.getDisplayMatching(bounds);
+        const area = display.workArea;
+        const x = Math.min(Math.max(bounds.x, area.x), area.x + area.width - bounds.width);
+        const y = Math.min(Math.max(bounds.y, area.y), area.y + area.height - bounds.height);
+        return { ...bounds, x: Math.round(x), y: Math.round(y) };
+    }
+
+    function applyWindowBounds(bounds) {
+        if (win.isDestroyed()) return;
+        const next = {
+            x: Math.round(bounds.x),
+            y: Math.round(bounds.y),
+            width: Math.max(Math.floor(bounds.width), 48),
+            height: Math.max(Math.floor(bounds.height), 48)
+        };
+        win.setResizable(true);
+        win.setBounds(next);
+        win.setResizable(false);
+    }
+
     function resizeWindowFixed(width, height) {
+        if (isBuddyMode) {
+            stopBuddyCursorTracking();
+            isBuddyMode = false;
+            savedWindowBounds = null;
+        }
         const w = Math.max(Math.floor(width), 200);
         const h = Math.max(Math.floor(height), 150);
         win.setResizable(true);
         win.setSize(w, h);
         win.setResizable(false);
+    }
+
+    function setBuddyMode(enabled) {
+        if (win.isDestroyed()) return { success: false, isBuddyMode };
+        if (enabled && !isBuddyMode) {
+            savedWindowBounds = win.getBounds();
+            const target = clampBoundsToDisplay({
+                x: savedWindowBounds.x + savedWindowBounds.width - BUDDY_SIZE,
+                y: savedWindowBounds.y,
+                width: BUDDY_SIZE,
+                height: BUDDY_SIZE
+            });
+            isBuddyMode = true;
+            applyWindowBounds(target);
+            win.setAlwaysOnTop(true, 'screen-saver');
+            win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+            startBuddyCursorTracking();
+        } else if (!enabled && isBuddyMode) {
+            stopBuddyCursorTracking();
+            const currentBounds = win.getBounds();
+            const restoreWidth = savedWindowBounds?.width || 600;
+            const restoreHeight = savedWindowBounds?.height || 400;
+            const anchorX = savedWindowBounds ? savedWindowBounds.x : currentBounds.x - restoreWidth + BUDDY_SIZE;
+            const anchorY = savedWindowBounds ? savedWindowBounds.y : currentBounds.y;
+            const target = clampBoundsToDisplay({
+                x: anchorX,
+                y: anchorY,
+                width: restoreWidth,
+                height: restoreHeight
+            });
+            isBuddyMode = false;
+            savedWindowBounds = null;
+            applyWindowBounds(target);
+            win.setAlwaysOnTop(true, 'screen-saver');
+            win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+            if (win.isFocusable()) win.focus();
+        }
+        return { success: true, isBuddyMode };
     }
 
     // --- IPC Handlers ---
@@ -264,6 +369,23 @@ function createWindow() {
 
     ipcMain.on('minimize-app', () => win.hide());
     ipcMain.on('close-app', () => app.quit());
+
+    ipcMain.handle('set-buddy-mode', (_, enabled) => {
+        return setBuddyMode(Boolean(enabled));
+    });
+
+    ipcMain.on('move-window-by', (_, { dx, dy }) => {
+        if (win.isDestroyed()) return;
+        const [x, y] = win.getPosition();
+        const [width, height] = win.getSize();
+        const nextBounds = clampBoundsToDisplay({
+            x: x + Math.round(dx || 0),
+            y: y + Math.round(dy || 0),
+            width,
+            height
+        });
+        win.setPosition(nextBounds.x, nextBounds.y);
+    });
 
     ipcMain.on('resize-window', (_, { width, height }) => {
         resizeWindowFixed(width, height);

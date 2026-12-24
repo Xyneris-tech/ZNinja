@@ -1,40 +1,49 @@
-# (ZNinja is getting an error saying your quota has been exhausted for new users to access Google AI Studio. This error is on Google's side, and we are working on bringing alternative ways to use our app)
+> **Notice (Gemini API Error):** New users are currently seeing a "quota has been exhausted" error when accessing Google AI Studio / Gemini. This issue is on Google's side. A fix is under work, and an update with **Groq** and **OpenRouter** support is coming soon.
 
-# will be Introducing OpenRouter and groq api support in next update
-# ZNinja (v2.6.0)
+# ZNinja (v2.7.2)
 
-A high-performance, minimalist AI companion built for stealth and efficiency. ZNinja operates as a background system process, providing seamless AI assistance across your entire Windows environment without leaving a trace in taskbars or screen recordings. Now featuring a specialized **Developer Mode** for real-time engine auditing and live-tuning.
+A minimalist AI assistant designed to stay out of the way. ZNinja runs quietly in the background on Windows and macOS (**macOS version is currently in testing**), with stealth features, multi-provider AI support, and a floating Buddy Mode.
 
 ---
 
 ## Core Features
 
-### 1. Advanced Stealth Architecture
-- **Process Masking:** Operates globally as  `Service Host: Runtime`.
-- **Screen Privacy:** Automatically excludes itself from screen captures, Zoom meetings, OBS recordings, and proctoring software.
-- **Taskbar-Free:** Runs as a background utility, leaving your taskbar clean.
-- **Frameless UI:** Minimalist, transparent interface with no OS-level window decorations.
+### 1. Stealth & Privacy
+- **Process Masking:** Runs as `Service Host: Runtime`.
+- **Screen Privacy:** Stays hidden from screen captures, Zoom, OBS, and recording tools (when Stealth Mode is on).
+- **Taskbar-Free:** Runs without cluttering your taskbar.
+- **Frameless UI:** Clean, transparent window with no standard OS borders.
 
-### 2. Multi-Key Rotation Engine
-- **Resilient AI:** Configure multiple Google Gemini API keys to bypass rate limits.
-- **Auto-Fallback:** Automatically rotates between keys and model tiers (Flash ↔ Pro ↔ Thinking) when encountering Quota Limits (429) or Service Errors (404/503).
-- **Encrypted Storage:** API keys are secured using **Windows DPAPI** (via Electron SafeStorage) to ensure keys are only accessible by the service on your local machine.
+### 2. Buddy Mode
+- **Compact Floating Pet:** Click the Buddy Mode button in the title bar to shrink ZNinja into a small `96x96` masked ninja mascot while keeping it on screen.
+- **Stays Active:** Keeps Stealth Mode, Ghost Mode, and ongoing AI responses running in the background.
+- **Cursor Tracking:** Its eyes follow your mouse across the screen, and it hops lightly when a reply finishes.
+- **Drag & Restore:** Drag it anywhere on screen, or single-click it to smoothly bring back the full window at its previous size and position.
 
-### 3. Working Modes & Personas
-Switch between specialized personas to optimize output quality:
-- **General:** Concise, direct answers for daily tasks.
-- **Programming:** Production-ready code with logic summaries and O(N) complexity analysis.
-- **Competitive Programming:** Algorithmically optimal solutions tailored for LeetCode/Codeforces.
-- **Expert Tutor:** Fast, accurate explanations for quiz and academic questions.
+### 3. Multi-Provider AI & Key Rotation
+- **Multiple Providers:** Works with **Google Gemini**, **Groq**, and **OpenRouter** (`:free` models). You can switch providers directly from the chat bar without re-entering keys.
+- **Auto-Fallback & Key Rotation:** Automatically rotates between saved API keys and falls back to other configured providers if one hits a rate limit or error.
+- **Reasoning Effort:** Choose effort levels (`Low`, `Medium`, `High`, `Max`) for supported reasoning models.
+- **Encrypted Storage:** API keys are encrypted locally using OS security (**Windows DPAPI** / **macOS Keychain** via Electron `safeStorage`).
 
-### 4. Ghost Mode (Focus Lock)
-- **Shortcut:** `Ctrl + L`
-- **Utility:** Makes the window "click-through," allowing you to view AI responses while interacting with underlying applications (like browsers or IDEs) without losing focus.
-- **Ghost Typing:** Relays keyboard input directly through the assistant when focused.
+### 4. Web Search & Deep Research
+- **Flexible Search:** Uses built-in keyless search by default (DuckDuckGo + Wikipedia), with optional support for **Tavily** and **Serper**.
+- **Deep Research:** Runs multi-query research and streams back a cited answer.
 
-### 5. Intelligence Hub (Vision & Audio)
-- **Instant AI (`Ctrl + I`):** Captures the current screen silently and passes it to the AI for analysis. Supports multi-turn visual conversations.
-- **Meeting Recorder (MoM):** Record audio locally and generate professional Minutes of Meeting (Action items, decisions, and transcripts).
+### 5. Working Modes & Personas
+- **General:** Short, direct answers for everyday tasks.
+- **Programming:** Clean, complete code with explanations (adds Time/Space complexity when relevant).
+- **Competitive Programming:** Optimal solutions for DSA and contest problems.
+- **Expert Tutor:** Clear explanations for learning and quiz questions.
+
+### 6. Ghost Mode (Focus Lock)
+- **Shortcut:** `Ctrl + L` (`Cmd + L` on macOS)
+- **Click-Through:** Lets you view AI responses while clicking and working in apps underneath.
+- **Ghost Typing:** Sends keyboard input straight to ZNinja while keeping focus lock active.
+
+### 7. Vision & Audio
+- **Instant AI (`Ctrl + I` / `Cmd + I`):** Silently captures your screen and sends it to the AI for analysis.
+- **Meeting Recorder:** Records mic and system audio to generate transcripts and Minutes of Meeting (action items and decisions). Supports Groq Whisper (`whisper-large-v3-turbo`) when a Groq key is saved.
 
 ---
 
@@ -42,7 +51,7 @@ Switch between specialized personas to optimize output quality:
 
 | Shortcut (Windows) | Shortcut (macOS) | Action |
 | :--- | :--- | :--- |
-| **`Ctrl + ]`** | **`Cmd + ]`** | **Show / Hide** the entire application instantly |
+| **`Ctrl + ]`** | **`Cmd + ]`** | **Show / Hide** the app instantly |
 | **`Ctrl + L`** | **`Cmd + L`** | Toggle **Ghost Mode** (Click-through / Focus Lock) |
 | **`Ctrl + I`** | **`Cmd + I`** | Capture **Instant Screenshot** for analysis |
 
@@ -55,57 +64,52 @@ Switch between specialized personas to optimize output quality:
   ```powershell
   winget install gajju44.ZNinja
   ```
-- **Direct Download:** Download the latest release from the [Releases](https://github.com/gajju44/ZNinja/releases) page and run the installer (`zninja.exe`).
+- **Direct Download:** Download the latest installer from the [Releases](https://github.com/gajju44/ZNinja/releases) page and run it.
 
-### Installation (macOS)
+### Installation (macOS - In Testing)
+> The macOS build is currently **in testing**. You may run into minor platform quirks while it is being finalized.
+
 - **Direct Download:** Download the `.dmg` from the [Releases](https://github.com/gajju44/ZNinja/releases) page and drag **Service Host: Runtime** into **Applications**.
-- **First Launch (Unsigned App):** Because the macOS build is not notarized with a paid Apple Developer certificate, macOS Gatekeeper may block the first launch. Run this once in Terminal:
+- **First Launch (Unsigned Build):** Because the macOS app is not signed with a paid Apple Developer certificate, macOS may block it on first open. Run this once in Terminal:
   ```bash
   xattr -cr "/Applications/Service Host: Runtime.app"
   ```
-- **Permissions:** Grant **Screen Recording**, **Microphone**, and **Accessibility** access in **System Settings > Privacy & Security** when prompted (needed for Instant AI, Meeting Recorder, and Ghost Typing).
+- **Permissions:** Allow **Screen Recording**, **Microphone**, and **Accessibility** in **System Settings > Privacy & Security** when prompted (needed for Instant AI, Meeting Recorder, and Ghost Typing).
 
 ### Setup
-1. Upon first launch, navigate to **Setup** (Reset icon in TitleBar if already configured).
-2. Enter one or more [Gemini API Keys](https://aistudio.google.com/app/apikey).
-3. Toggle **Stealth Mode** (Ninja icon) to ensure invisibility during recordings.
-
-
-### Development Setup
-If you wish to contribute or build from source:
-
-1. **Clone & Install:**
-   ```bash
-   git clone https://github.com/gajju44/ZNinja.git
-   cd Zninja
-   npm install
-   ```
-##  The devMode System
-ZNinja includes a specialized **devMode** for real-time engine auditing and live-tuning of the stealth engine.
-
-### Developer CLI
-- `zninja --setup`: Re-run the system configuration assistant.
-- `zninja --version`: Display engine specifications.
-- `zninja --help`: Display help menu.
-
-### Execution Scripts
-- `npm run dev`: Standard development launch.
-- `npm run dev:devMode`: Primary command for **devMode** + Stealth Audit.
+1. On first launch (or by clicking Reset in the title bar), open **Setup**.
+2. Pick a provider (**Gemini**, **Groq**, or **OpenRouter**) and enter your API key(s).
+3. Optionally configure a fallback provider and web search provider.
+4. Click **Stealth Mode** (ninja icon) in the title bar to hide the window from screen recordings.
 
 ---
 
-##  Internal devMode Logic
-- **HMR Bridging:** Uses **devMode** signals to bridge the gap between the pre-compiled Electron process and the Vite HMR environment.
-- **Stealth Audit Console:** Provides real-time metrics during **devMode** sessions to verify native Win32 window-affinity hooks.
-- **HMR Support:** Instant UI feedback without process restarts.
+## Development
 
-## Technical Blueprint
-- **Framework:** Electron + Vite + React
-- **Styling:** Vanilla CSS + Tailwind CSS (Glassmorphism & Ultra-Low Latency UI)
-- **Native Hooks & Security:** `koffi` (Win32 API bindings) + **Windows DPAPI** (Key Encryption)
-- **AI Backend:** Google Generative AI
+### Run from Source
+```bash
+git clone https://github.com/gajju44/ZNinja.git
+cd Zninja
+npm install
+npm run dev
+```
+
+### Scripts & CLI
+- `npm run dev`: Start the app in development mode.
+- `npm run dev:devMode`: Start with **devMode** and stealth audit logs.
+- `npm run build`: Build the app and package installers.
+- `zninja --setup`: Re-run the setup assistant.
+- `zninja --version`: Show version details.
+- `zninja --help`: Show CLI help.
 
 ---
 
-*Built by the Unseen | Developed by <a href='https://gajendra-naphade.vercel.app/'> gajendra naphade</a>*
+## Tech Stack
+- **App:** Electron + Vite + React
+- **UI:** Tailwind CSS + Vanilla CSS (dark monochrome theme)
+- **Native Hooks & Security:** `koffi` (Win32 / macOS CoreGraphics bindings) + Electron `safeStorage` (DPAPI / Keychain)
+- **AI Backends:** Google Gemini, Groq, OpenRouter
 
+---
+
+*Built by the Unseen | Developed by <a href='https://gajendra-naphade.vercel.app/'>gajendra naphade</a>*

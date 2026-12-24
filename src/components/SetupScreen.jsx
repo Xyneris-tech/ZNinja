@@ -325,7 +325,7 @@ const SetupScreen = ({
                                             rel="noopener noreferrer"
                                             className="text-[10.5px] text-[#8e8d95] hover:text-white transition-colors"
                                         >
-                                            Get Free Search Key &rarr;
+                                            Get Free Search Key
                                         </a>
                                     </div>
                                 </div>
@@ -386,7 +386,7 @@ const SetupScreen = ({
                                 rel="noopener noreferrer"
                                 className="text-[10.5px] text-[#8e8d95] hover:text-white transition-colors"
                             >
-                                Get Free API Key &rarr;
+                                Get Free API Key
                             </a>
                             {onClearAll && (
                                 <button

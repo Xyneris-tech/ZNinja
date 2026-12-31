@@ -6,6 +6,16 @@ A minimalist AI assistant designed to stay out of the way. ZNinja runs quietly i
 
 ---
 
+## Launch Video
+
+<video src="./assets/ZNinja-Final-1080p60.mp4" controls width="100%">
+  Your browser does not support embedded video.
+</video>
+
+[Watch ZNinja Launch Video (1080p60)](./assets/ZNinja-Final-1080p60.mp4)
+
+---
+
 ## Core Features
 
 ### 1. Stealth & Privacy
